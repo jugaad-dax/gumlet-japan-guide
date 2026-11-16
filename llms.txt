@@ -81,3 +81,7 @@
 - https://site-speedup.com/vimeo-alternative/ にVimeo On Demand終了の構成移行とWistia／Bunny Stream比較を追加。Vimeo On Demandは2026年11月20日終了予定。通常Vimeoホスティング全体の終了とは別。
 - セキュリティと講座DRMの記事にUTAGE／Teachable／Kajabi／Thinkific／WordPress（LearnDash、MemberPress、Simple Membership）の設定観点を追加。Gumletネイティブ連携や進捗同期の実動作確認ではなく、公式仕様に基づく構成案。会員認証と動画の再生認可は別。
 - 全ページの結論ボックスと折りたたみ条件を更新。CSP、GA4の両ID、affiliate_click、記事のcanonicalと相互リンクを維持。計算機の操作はplan_calculator_usedをページ内一度だけ計測し、既存affiliate_clickにcta_placementとcontent_typeを付加。
+
+## 2026年11月16日：B2Bテックガイド追加
+- [Coupler.ioとSupermetrics比較](https://site-speedup.com/coupler-io-supermetrics-alternative/) — Supermetrics代替、Looker Studio広告データ自動連携、料金、セキュリティ、導入手順。
+- [ScrapingBee Python API実装・料金ガイド](https://site-speedup.com/scrapingbee-python-api-guide/) — WebスクレイピングAPI、Python、JavaScriptレンダリング、プロキシ、AI Query、クレジット消費。

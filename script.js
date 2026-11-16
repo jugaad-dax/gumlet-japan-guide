@@ -54,6 +54,28 @@
     }
   });
 
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-partner-affiliate="true"]');
+    if (link && typeof window.gtag === 'function') {
+      const context = link.closest('[data-article-cta]');
+      const placement = link.dataset.ctaPlacement || context?.dataset.articleCta ||
+        (link.closest('.site-header') ? 'header' : link.closest('.site-footer') ? 'footer' :
+          link.closest('.page-hero') ? 'hero' : link.closest('.article-section') ? 'content' : 'content');
+      try {
+        window.gtag('event', 'partner_affiliate_click', {
+          event_category: 'outbound',
+          event_label: link.href,
+          partner: link.dataset.partner || 'unknown',
+          link_url: link.href,
+          link_text: (link.innerText || '').trim().slice(0, 50),
+          cta_placement: placement,
+          content_type: location.pathname.startsWith('/coupler-io-') || location.pathname.startsWith('/scrapingbee-') ? 'b2b_article' : 'content',
+          transport_type: 'beacon',
+        });
+      } catch { /* Analytics must never interrupt native link navigation. */ }
+    }
+  });
+
   const stickyCta = document.querySelector('#mobile-sticky-cta');
   const stickyCtaLink = stickyCta?.querySelector('a');
   const hero = document.querySelector('.hero');
