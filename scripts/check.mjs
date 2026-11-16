@@ -33,8 +33,6 @@ const routes = [
   { file: 'articles/wordpress-video-speed-optimization.html', url: 'https://site-speedup.com/articles/wordpress-video-speed-optimization', type: 'Article' },
   { file: 'articles/gumlet-vs-cloudflare-stream-aws-comparison.html', url: 'https://site-speedup.com/articles/gumlet-vs-cloudflare-stream-aws-comparison', type: 'Article' },
   { file: 'articles/online-course-video-drm-protection.html', url: 'https://site-speedup.com/articles/online-course-video-drm-protection', type: 'Article' },
-  { file: 'coupler-io-supermetrics-alternative/index.html', url: 'https://site-speedup.com/coupler-io-supermetrics-alternative/', type: 'TechArticle' },
-  { file: 'scrapingbee-python-api-guide/index.html', url: 'https://site-speedup.com/scrapingbee-python-api-guide/', type: 'TechArticle' },
 ];
 
 const expectedRedirects = 'https://gumlet-japan-guide.pages.dev/* https://site-speedup.com/:splat 301!\n' + routes.filter(route => route.file.startsWith('articles/')).map(route => { const pathname = new URL(route.url).pathname; return `${pathname}/ ${pathname} 301\n`; }).join('');
@@ -70,7 +68,7 @@ for (const { file, url, type } of routes) {
   const page = text(file);
   assert(existsSync(path.join(root, file)), file);
   assert(page.includes(`<link rel="canonical" href="${url}">`), `${file}: canonical`);
-  const modifiedDate = file.startsWith('coupler-io-supermetrics-alternative/') || file.startsWith('scrapingbee-python-api-guide/') ? '2026-11-16' : releaseDate;
+  const modifiedDate = ['index.html', 'guide/index.html'].includes(file) || file.startsWith('articles/') ? releaseDate : releaseDate;
   assert(page.includes(modifiedDate), `${file}: modified date`);
   assert(page.startsWith('<!DOCTYPE html>'), `${file}: doctype`);
   assert(page.includes(`<head>\n${cspMeta}\n${gaSnippet}`), `${file}: CSP and GA placement`);
@@ -110,10 +108,9 @@ for (const url of routes.map(route => route.url)) assert(llms.includes(url), `ll
 assert(llms.includes('Vimeoとのコスト比較'));
 assert(llms.includes('署名付きURL'));
 assert(llms.includes('WordPress'));
-assert.equal((sitemap.match(/<loc>https:\/\/site-speedup\.com\//g) || []).length, 15, 'fifteen sitemap URLs');
-assert.equal((sitemap.match(/<lastmod>2026-11-05<\/lastmod>/g) || []).length, 13, 'existing pages retain modified dates');
-assert.equal((sitemap.match(/<lastmod>2026-11-16<\/lastmod>/g) || []).length, 2, 'new B2B pages use current modified dates');
-assert.equal((sitemap.match(new RegExp(`<lastmod>${releaseDate}<\\/lastmod>`, 'g')) || []).length, 13, 'existing pages retain modified dates');
+assert.equal((sitemap.match(/<loc>https:\/\/site-speedup\.com\//g) || []).length, 13, 'thirteen sitemap URLs');
+assert.equal((sitemap.match(/<lastmod>2026-11-05<\/lastmod>/g) || []).length, 13, 'all modified sitemap dates');
+assert.equal((sitemap.match(new RegExp(`<lastmod>${releaseDate}<\\/lastmod>`, 'g')) || []).length, 13, 'all modified sitemap dates');
 for (const bot of ['Googlebot', 'Google-Extended', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot']) assert(robots.includes(`User-agent: ${bot}\nAllow: /`), bot);
 assert(robots.includes('Sitemap: https://site-speedup.com/sitemap.xml'));
 for (const directive of ['Cache-Control: public, max-age=0, must-revalidate', 'https://analytics.google.com', 'https://static.cloudflareinsights.com', 'Last-Modified: Thu, 05 Nov 2026 00:00:00 GMT']) assert(headers.includes(directive), directive);
@@ -168,35 +165,11 @@ for (const { slug, headings } of newArticles) {
 }
 const hub = text('guide/index.html');
 const hubList = [...hub.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1])).find(n => n['@type'] === 'ItemList');
-assert.equal(hubList.numberOfItems, 11);
-assert.equal(hubList.itemListElement.length, 11);
-assert.equal(new Set(hubList.itemListElement.map(i => i.url)).size, 11);
+assert.equal(hubList.numberOfItems, 9);
+assert.equal(hubList.itemListElement.length, 9);
+assert.equal(new Set(hubList.itemListElement.map(i => i.url)).size, 9);
 const helpfulSection = html.match(/<section class="related-guides section" id="helpful-guides"[\s\S]*?<\/section>/)[0];
 assert.equal(new Set([...helpfulSection.matchAll(/href="(\/articles\/[^\"]+)"/g)].map(m => m[1])).size, 6);
-assert(html.includes('href="/coupler-io-supermetrics-alternative/"'));
-assert(html.includes('href="/scrapingbee-python-api-guide/"'));
-assert(hub.includes('href="/coupler-io-supermetrics-alternative/"'));
-assert(hub.includes('href="/scrapingbee-python-api-guide/"'));
-
-const b2bArticles = [
-  { file: 'coupler-io-supermetrics-alternative/index.html', url: 'https://site-speedup.com/coupler-io-supermetrics-alternative/', partner: 'coupler', ctaUrl: 'https://www.coupler.io/?fpr=jugaad-placeholder', h2: 'Supermetricsの代替にCoupler.ioは向いている？' },
-  { file: 'scrapingbee-python-api-guide/index.html', url: 'https://site-speedup.com/scrapingbee-python-api-guide/', partner: 'scrapingbee', ctaUrl: 'https://www.scrapingbee.com/?fpr=jugaad-placeholder', h2: 'WebスクレイピングAPIは自前のPlaywrightよりScrapingBeeが向いている？' },
-];
-for (const { file, url, partner, ctaUrl, h2 } of b2bArticles) {
-  const page = text(file);
-  assert(page.includes(`<link rel="canonical" href="${url}">`), `${file}: canonical`);
-  assert.equal((page.match(/<h1>/g) || []).length, 1);
-  assert(page.includes(`<h2>${h2}</h2>`), `${file}: question heading`);
-  assert.equal((page.match(/data-partner-affiliate="true"/g) || []).length, 3, `${file}: three partner CTAs`);
-  assert.equal((page.match(new RegExp(`href="${ctaUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g')) || []).length, 3, `${file}: CTA placeholder URLs`);
-  assert(page.includes('"@type":"TechArticle"'), `${file}: TechArticle schema`);
-  assert(page.includes('"@type":"FAQPage"'), `${file}: FAQPage schema`);
-  assert(page.includes('https://site-speedup.com/og-image.png'), `${file}: OGP image`);
-  for (const anchor of page.matchAll(/<a[^>]*data-partner-affiliate="true"[^>]*>/g)) {
-    assert(anchor[0].includes('target="_blank"'), `${file}: CTA new tab`);
-    assert(anchor[0].includes('rel="noopener noreferrer"'), `${file}: CTA security rel`);
-  }
-}
 console.log('PASS: contextual internal links, reciprocal guide navigation, schema markup, crawler files, affiliate isolation, and static-site safeguards.');
 
 await import("./check-calculator.mjs");
