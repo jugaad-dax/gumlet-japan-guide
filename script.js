@@ -44,6 +44,7 @@
       window.gtag('event', 'affiliate_click', {
         event_category: 'outbound',
         event_label: link.href,
+        tool_name: 'gumlet',
         link_url: link.href,
         link_text: (link.innerText || '').trim().slice(0, 50),
         cta_placement: placement,
