@@ -111,6 +111,49 @@ def source_file(root: Path, path: str) -> Path | None:
     return matches[0] if matches else None
 
 
+def gsc_property(value: str) -> str:
+    """Validate the property identifier without logging its secret value."""
+    value = value.strip()
+    if value == "sc-domain:site-speedup.com":
+        return value
+    try:
+        parts = urlsplit(value)
+        if (parts.scheme in {"https", "http"} and parts.hostname == "site-speedup.com"
+                and parts.netloc == "site-speedup.com" and parts.path.startswith("/")
+                and not parts.query and not parts.fragment and not any(c.isspace() for c in value)):
+            return value
+    except ValueError:
+        pass
+    raise OptimizerError("GSC_SITE_URLは登録済みプロパティ識別子が必要です。"
+                         "ドメインならsc-domain:site-speedup.com、URLプレフィックスならhttps://site-speedup.com/を確認してください（値は非表示）")
+
+
+def gsc_error(exc: Exception) -> str:
+    """Project provider details onto fixed allowlisted labels, never raw text."""
+    status = getattr(getattr(exc, "resp", None), "status", None)
+    if not isinstance(status, int) or not 100 <= status <= 599:
+        status = "unknown"
+    labels = []
+    try:
+        content = getattr(exc, "content", b"")
+        if not isinstance(content, (str, bytes)) or len(content) > 65536:
+            raise ValueError()
+        error = json.loads(content).get("error", {})
+        reasons = {item.get("reason") for item in error.get("errors", []) if isinstance(item, dict)}
+        allowed = {"invalidParameter", "badRequest", "invalidArgument", "forbidden", "insufficientPermissions",
+                   "accessNotConfigured", "notFound", "quotaExceeded", "rateLimitExceeded", "dailyLimitExceeded"}
+        labels = sorted(reasons & allowed)
+        # Only fixed field names are emitted. The body, URLs and values stay private.
+        message = str(error.get("message", "")).lower()
+        if "siteurl" in message or "site url" in message:
+            labels.append("field=siteUrl")
+    except (ValueError, TypeError, AttributeError):
+        pass
+    detail = ", ".join(labels) or "details=suppressed"
+    return (f"GSC APIエラー (status={status}, {detail})。"
+            "GSC_SITE_URLの登録形式・プロパティ権限・Search Console API有効化を確認してください。生レスポンスは非表示です")
+
+
 def collect_gsc(service, site: str, start: str, end: str, dimensions: list[str], filters=None) -> list[dict]:
     results = []
     while len(results) < MAX_ROWS:
@@ -119,7 +162,10 @@ def collect_gsc(service, site: str, start: str, end: str, dimensions: list[str],
                 "rowLimit": 25000, "startRow": len(results)}
         if filters:
             body["dimensionFilterGroups"] = [{"groupType": "and", "filters": filters}]
-        page = service.searchanalytics().query(siteUrl=site, body=body).execute(num_retries=3).get("rows", [])
+        try:
+            page = service.searchanalytics().query(siteUrl=site, body=body).execute(num_retries=3).get("rows", [])
+        except Exception as exc:
+            raise OptimizerError(gsc_error(exc)) from exc
         results.extend(page)
         if len(page) < 25000:
             return results
@@ -451,6 +497,7 @@ def run(root: Path, dry_run: bool, report_dir: Path):
     property_id = os.environ["GA4_PROPERTY_ID"].removeprefix("properties/").strip()
     if not property_id.isdigit():
         raise OptimizerError("GA4_PROPERTY_IDは数値のプロパティIDが必要です（G-測定IDではありません）")
+    site = gsc_property(os.environ["GSC_SITE_URL"])
     from google.oauth2 import service_account
     from googleapiclient.discovery import build
     from google.analytics.data_v1beta import BetaAnalyticsDataClient
@@ -464,9 +511,11 @@ def run(root: Path, dry_run: bool, report_dir: Path):
         raise OptimizerError("GCP_SA_KEYはサービスアカウントJSON全体を登録してください") from exc
     today = today_jst()
     start, end = date_window(today)
-    print(json.dumps({"dry_run": dry_run, "start_date": start, "end_date": end, "model": MODEL}, ensure_ascii=False))
+    print(json.dumps({"dry_run": dry_run, "start_date": start, "end_date": end, "model": MODEL}, ensure_ascii=False), flush=True)
+    print("GSC: ページ集計を取得します", flush=True)
     service = build("searchconsole", "v1", http=AuthorizedHttp(credentials, http=httplib2.Http(timeout=90)), cache_discovery=False)
-    gsc = collect_gsc(service, os.environ["GSC_SITE_URL"], start, end, ["page"])
+    gsc = collect_gsc(service, site, start, end, ["page"])
+    print("GA4: ページ集計を取得します", flush=True)
     ga4 = collect_ga4(BetaAnalyticsDataClient(credentials=credentials), property_id, start, end)
     target = select_page(root, join_metrics(gsc, ga4))
     if target is None:
@@ -475,7 +524,8 @@ def run(root: Path, dry_run: bool, report_dir: Path):
     # Filter to the chosen normalized route before requesting query breakdown.
     route = re.escape(SITE_URL.rstrip("/") + (target["path"] if target["path"] != "/" else "/"))
     pattern = "^" + route + (r"/?(?:\?.*)?$" if target["path"] != "/" else r"(?:\?.*)?$")
-    query_rows = collect_gsc(service, os.environ["GSC_SITE_URL"], start, end, ["page", "query"],
+    print("GSC: 選定ページの検索クエリを取得します", flush=True)
+    query_rows = collect_gsc(service, site, start, end, ["page", "query"],
                              [{"dimension": "page", "operator": "includingRegex", "expression": pattern}])
     queries = top_queries(query_rows, target["path"])
     if not queries:
@@ -486,6 +536,7 @@ def run(root: Path, dry_run: bool, report_dir: Path):
     report = {"changed": False, "target_file": source.relative_to(root).as_posix(), "sitemap_file": None,
               "url": SITE_URL.rstrip("/") + target["path"], "score": target["score"], "date": today.isoformat(),
               "metrics": {k: v for k, v in target.items() if k not in {"source", "urls"}}, "queries": queries}
+    print("Gemini: 追記案をメモリ上で生成・検証します", flush=True)
     data = generate(context_text(original), queries)
     updated = update_source(original, data, source.suffix)
     sitemap = next((root / p for p in ("sitemap.xml", "public/sitemap.xml") if (root / p).is_file()), None)

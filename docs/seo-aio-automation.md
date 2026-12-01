@@ -39,6 +39,8 @@ GeminiはGoogle AI StudioのGemini Developer API用キーを使用します。�
 
 Secretの値や登録の有無をログに出して確認しないでください。403等はAPI有効化、プロパティへのサービスアカウント追加、スコープ、キーの制限を確認します。GSCにデータが無い、対象ページの表示回数が足りない、クエリが匿名化されている等の場合、正常終了でもPRを作成しないことがあります。
 
+GSCのHTTP 400は、まず `GSC_SITE_URL` の形式とGSC管理画面の登録値を照合してください。`site-speedup.com` だけ、`sc-domain:https://site-speedup.com/`、URLプレフィックスの末尾 `/` 欠落等は正しいプロパティ識別子ではありません。本体は対象サイトの識別子形式を事前検査し、前後の空白だけ除去します。ログは処理段階と固定のエラー分類だけを表示し、Secret値やAPIの生エラー本文は表示しません。
+
 ## GitHubの権限とレビュー
 
 **Settings → Actions → General → Workflow permissions** の **Allow GitHub Actions to create and approve pull requests** を有効にします。この許可は今回設定済みです。ただし、このworkflowはPRの作成にだけ使い、承認処理は実装していません。組織・Enterpriseポリシーで禁止される場合は上位設定も確認してください。[4]

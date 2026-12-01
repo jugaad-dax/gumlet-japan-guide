@@ -165,6 +165,54 @@ class DateAndPathTests(OfflineTestCase):
                 seo.normalize_path(value)
 
 
+class GscConfigurationTests(OfflineTestCase):
+    def test_accepts_registered_property_identifier_shapes_without_changing_them(self):
+        for value in ("sc-domain:site-speedup.com", "https://site-speedup.com/", "http://site-speedup.com/",
+                      "https://site-speedup.com/guide/"):
+            with self.subTest(value=value):
+                self.assertEqual(seo.gsc_property("  " + value + "\n"), value)
+
+    def test_rejects_malformed_or_foreign_properties_without_echoing_them(self):
+        for value in ("site-speedup.com", "https://site-speedup.com", "sc-domain:https://site-speedup.com/",
+                      "https://foreign.invalid/private-token", "https://site-speedup.com/?key=private-token",
+                      "https://user:private-token@site-speedup.com/", "https://site-speedup.com/ private-token"):
+            with self.subTest(value=value), self.assertRaises(seo.OptimizerError) as raised:
+                seo.gsc_property(value)
+            self.assertNotIn("private-token", str(raised.exception))
+            self.assertIn("GSC_SITE_URL", str(raised.exception))
+
+    def test_error_diagnostic_only_emits_allowlisted_status_reason_and_field(self):
+        exc = RuntimeError("private-token")
+        exc.resp = types.SimpleNamespace(status=400)
+        exc.content = json.dumps({"error": {"message": "Invalid siteUrl private-token",
+                                             "errors": [{"reason": "invalidParameter"}, {"reason": "private-token"}]}}).encode()
+        message = seo.gsc_error(exc)
+        self.assertIn("status=400", message)
+        self.assertIn("invalidParameter", message)
+        self.assertIn("field=siteUrl", message)
+        self.assertNotIn("private-token", message)
+
+    def test_malformed_and_oversized_error_bodies_never_leak(self):
+        for content in (b"private-token", b"private-token" * 10000, b"[]", b'{"error":null}',
+                        b'{"error":{"errors":[{"reason":[]}]}}'):
+            exc = RuntimeError("private-token")
+            exc.resp = types.SimpleNamespace(status="private-token")
+            exc.content = content
+            message = seo.gsc_error(exc)
+            self.assertIn("status=unknown", message)
+            self.assertNotIn("private-token", message)
+
+    def test_collect_wraps_api_failure_without_reprinting_raw_details(self):
+        service = mock.Mock()
+        exc = RuntimeError("private-token")
+        exc.resp = types.SimpleNamespace(status=403)
+        service.searchanalytics.return_value.query.return_value.execute.side_effect = exc
+        with self.assertRaises(seo.OptimizerError) as raised:
+            seo.collect_gsc(service, "https://site-speedup.com/", "2026-11-01", "2026-11-28", ["page"])
+        self.assertIn("status=403", str(raised.exception))
+        self.assertNotIn("private-token", str(raised.exception))
+
+
 class SourceFileTests(OfflineTestCase):
     def setUp(self):
         super().setUp()
@@ -733,7 +781,8 @@ class RunIntegrationTests(OfflineTestCase):
         self.assertFalse(self.report.exists())
 
     def test_missing_secret_and_invalid_property_fail_before_client_creation(self):
-        for key, replacement in (("GEMINI_API_KEY", ""), ("GA4_PROPERTY_ID", "G-INVALID")):
+        for key, replacement in (("GEMINI_API_KEY", ""), ("GA4_PROPERTY_ID", "G-INVALID"),
+                                 ("GSC_SITE_URL", "sc-domain:https://site-speedup.com/")):
             with self.subTest(key=key), mocked_services() as services:
                 with mock.patch.dict(os.environ, {key: replacement}), self.assertRaises(seo.OptimizerError):
                     seo.run(self.root, False, self.report)
