@@ -38,6 +38,8 @@ Gemini 3系は `thinking_level=LOW` を使い、2.5系の `thinking_budget=1024`
 
 Vertexで403が出た場合は、APIキーのAPI制限が `aiplatform.googleapis.com` を許可すること、対象プロジェクトのVertex AI API・課金が有効なこと、キーにバインドされたサービスアカウントに必要なVertex AI推論権限（一般的には `roles/aiplatform.user`）があることを確認します。GSC・GA4用の `GCP_SA_KEY` をGemini認証へ流用したり、そのアカウントへ自動で権限を追加したりはしません。Googleは本番利用にはADC認証を推奨していますが、本構成では指定のAPIキー方式を維持しています。[13] [14]
 
+ログの `reason=SERVICE_DISABLED` は、Google側が対象サービスを未有効化として拒否したことを示します。Vertex接続では、**APIキーを作成したプロジェクト**を選んで [Vertex AI API](https://console.cloud.google.com/apis/library/aiplatform.googleapis.com) を有効にし、反映後に `dry_run=true` を再実行してください。別プロジェクトのAPIを有効にしても解消しません。`API_KEY_SERVICE_BLOCKED` はキーのAPI制限、`IAM_PERMISSION_DENIED` はバインド先の権限を確認します。これらの分類だけを固定文字列で表示し、プロジェクト番号等のエラー詳細は公開しません。Developer APIを使う意図のキーなら、Vertexを追加で有効化する代わりに `GEMINI_BACKEND=developer` を明示する方法もあります。
+
 ### GitHub Secrets
 
 リポジトリの **Settings → Secrets and variables → Actions → Repository secrets** に次を登録します。値はworkflowやドキュメントに直書きしません。
