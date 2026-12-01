@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 
 SITE_URL = "https://site-speedup.com/"
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.8-flash"
 START = "<!-- AI-SEO-AUTO-START -->"
 END = "<!-- AI-SEO-AUTO-END -->"
 SCHEMA_START = "<!-- AI-SEO-AUTO-SCHEMA-START -->"
@@ -323,9 +323,45 @@ def validate_generation(data: dict) -> dict:
     return data
 
 
+def gemini_settings() -> tuple[bool, str]:
+    """AQ authorization keys default to Vertex; an explicit backend wins.
+
+    A key prefix is a routing hint, not proof of which API its restrictions allow.
+    Never log the key or infer a project/region from unrelated GSC credentials.
+    """
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise OptimizerError("GitHub Secret GEMINI_API_KEY が未設定です")
+    backend = os.getenv("GEMINI_BACKEND", "").strip().lower() or "auto"
+    if backend not in {"auto", "vertexai", "developer"}:
+        raise OptimizerError("GEMINI_BACKENDはauto、vertexai、developerのいずれかを指定してください")
+    vertexai = key.startswith("AQ.") if backend == "auto" else backend == "vertexai"
+    model = os.getenv("GEMINI_MODEL", "").strip() or MODEL
+    if not re.fullmatch(r"gemini-[0-9][a-z0-9.-]{1,79}", model):
+        raise OptimizerError("GEMINI_MODELにはgemini-で始まるモデルIDだけを指定してください（値は非表示）")
+    return vertexai, model
+
+
+def gemini_error(exc: Exception, vertexai: bool, model: str) -> str:
+    """Fixed diagnostics only: provider exception strings can contain API keys."""
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if not isinstance(code, int) or not 100 <= code <= 599:
+        code = "unknown"
+    hint = {
+        400: "キーのAPI制限・JSON生成設定・モデルの対応パラメータを確認してください",
+        401: "APIキーの有効性を確認してください",
+        403: "対象APIの有効化・課金・キーのAPI制限・バインド先サービスアカウントのVertex AI権限を確認してください",
+        404: "モデルの提供終了・対象APIでの利用可否を確認してください。GEMINI_MODELとGEMINI_BACKENDで明示設定できます",
+        429: "割当・レート制限・利用上限を確認してください",
+    }.get(code, "対象APIの稼働状況・接続・SDK設定を確認してください")
+    return (f"Gemini APIエラー (backend={'vertexai' if vertexai else 'developer'}, model={model}, status={code})。"
+            f"{hint}。キーと生レスポンスは非表示です")
+
+
 def generate(context: str, queries: list[dict]) -> dict:
     from google import genai
     from google.genai import types
+    vertexai, model = gemini_settings()
     # JSON Schema uses only provider-supported primitive/object/array constraints.
     string = {"type": "string"}
     answer = {"type": "object", "properties": {"@type": string, "text": string}, "required": ["@type", "text"]}
@@ -345,15 +381,29 @@ points: 要点の文字列3〜5件、各5〜200文字。
 faqs: 上位クエリに直接回答し、既存FAQの単なる重複を避けた3〜5問。questionは5〜150文字、answerは10〜600文字。
 json_ld: @context=https://schema.org、@type=FAQPage、mainEntityの各Question.nameとacceptedAnswer.textはfaqsのquestion/answerと完全一致させる。
 """
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(timeout=90000))
+    version = "v1" if vertexai else "v1beta"
+    base_url = "https://aiplatform.googleapis.com/" if vertexai else "https://generativelanguage.googleapis.com/"
+    print(f"Gemini: backend={'vertexai' if vertexai else 'developer'}, model={model}, api_version={version}", flush=True)
+    # Explicit API-key mode: never pass project/location/ADC credentials together
+    # with a key. Vertex uses the global publisher endpoint in this SDK mode.
+    try:
+        client = genai.Client(vertexai=vertexai, api_key=os.environ["GEMINI_API_KEY"].strip(),
+                              http_options=types.HttpOptions(base_url=base_url, api_version=version, timeout=90000))
+    except Exception as exc:
+        raise OptimizerError(gemini_error(exc, vertexai, model)) from exc
     try:
         # One semantic repair, maximum two generation calls. SDK retries transient errors.
+        thinking = (types.ThinkingConfig(thinking_budget=1024) if model.startswith("gemini-2.5-")
+                    else types.ThinkingConfig(thinking_level="LOW"))
         for attempt in range(2):
-            response = client.models.generate_content(model=MODEL, contents=json.dumps({
-                "search_queries": queries, "existing_content": context}, ensure_ascii=False),
-                config=types.GenerateContentConfig(system_instruction=instruction, response_mime_type="application/json",
-                    response_json_schema=schema, temperature=0.2, max_output_tokens=8192,
-                    thinking_config=types.ThinkingConfig(thinking_budget=1024)))
+            try:
+                response = client.models.generate_content(model=model, contents=json.dumps({
+                    "search_queries": queries, "existing_content": context}, ensure_ascii=False),
+                    config=types.GenerateContentConfig(system_instruction=instruction, response_mime_type="application/json",
+                        response_json_schema=schema, temperature=1.0, max_output_tokens=8192,
+                        thinking_config=thinking))
+            except Exception as exc:
+                raise OptimizerError(gemini_error(exc, vertexai, model)) from exc
             try:
                 return validate_generation(json.loads(response.text or ""))
             except (ValueError, TypeError) as exc:
@@ -511,7 +561,8 @@ def run(root: Path, dry_run: bool, report_dir: Path):
         raise OptimizerError("GCP_SA_KEYはサービスアカウントJSON全体を登録してください") from exc
     today = today_jst()
     start, end = date_window(today)
-    print(json.dumps({"dry_run": dry_run, "start_date": start, "end_date": end, "model": MODEL}, ensure_ascii=False), flush=True)
+    _, model = gemini_settings()
+    print(json.dumps({"dry_run": dry_run, "start_date": start, "end_date": end, "model": model}, ensure_ascii=False), flush=True)
     print("GSC: ページ集計を取得します", flush=True)
     service = build("searchconsole", "v1", http=AuthorizedHttp(credentials, http=httplib2.Http(timeout=90)), cache_discovery=False)
     gsc = collect_gsc(service, site, start, end, ["page"])

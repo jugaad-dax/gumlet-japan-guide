@@ -107,6 +107,8 @@ jobs:
           GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
           GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_BACKEND: ${{ vars.GEMINI_BACKEND || 'auto' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: |
           set -euo pipefail
           python scripts/seo_aio_optimizer.py --dry-run "$DRY_RUN" --report-dir "$RUNNER_TEMP/seo-aio"

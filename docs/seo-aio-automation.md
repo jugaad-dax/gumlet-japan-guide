@@ -26,7 +26,17 @@ PR作成だけが失敗してブランチが残った場合は、同日再実行
 4. GA4の **管理 → プロパティのアクセス管理** で同じ `client_email` を追加し、プロパティの **閲覧者 / Viewer** にします。管理者・編集者は不要です。本体は `analytics.readonly` でData APIを利用します。GA4測定ID `G-...` ではなく、数値のプロパティIDを確認してください。[3]
 5. サービスアカウントJSON鍵を発行し、下記のGitHub Secretに登録します。JSON鍵をローカル作業ツリー、`dist/`、PR、Actions artifactへ保存しないでください。本体はJSONを環境変数からメモリ上で読み込みます。
 
-GeminiはGoogle AI StudioのGemini Developer API用キーを使用します。本体のモデルは `gemini-2.5-flash` で、Vertex AIのサービスアカウント認証とは別です。キーの利用制限、利用可能モデル、料金と割当上限を確認してください。APIキーを使うこの構成で、実行用GCPサービスアカウントへVertex AI Userを付ける必要はありません。
+### Geminiの接続先・モデル
+
+`GEMINI_API_KEY` はGoogle AI StudioのGemini Developer APIキーと、Google Cloud側のVertex AI APIキーの両方に対応します。既定の `auto` 判定では、前後の空白を除いたキーが `AQ.` で始まる場合だけ `vertexai=True`、それ以外は `vertexai=False` を明示して初期化します。Vertex側では `api_version=v1` とAPIキーを使い、プロジェクトID・リージョン・ADC認証情報を同時に渡しません。このSDKのAPIキーモードはグローバルのpublisher endpointに接続します。Developer側は `v1beta` です。[13]
+
+`AQ.` という文字列だけでAPIの利用許可先までは確定できません。Google Cloudのサービスアカウントに紐付いたauthorization keyは、許可・制限に応じてVertex AIやGemini Developer APIで使用されるため、キーのAPI制限と接続先を一致させてください。任意のRepository Variable `GEMINI_BACKEND` を `vertexai` または `developer` にすると自動判定を上書きできます。省略時は `auto` です。ローカル実行時も同名の環境変数が利用できます。[14]
+
+既定モデルは **`gemini-3.8-flash`** です。2026年12月1日の公式確認ではVertex AI・Gemini Developer API双方で構造化出力に対応しています。従来の `gemini-2.5-flash` はVertex側のライフサイクル表で2026年10月20日の提供終了が案内されているため変更しました。任意のRepository Variable `GEMINI_MODEL` で利用可能なモデルIDを明示設定できます。モデルの自動フォールバックや接続先の再試行切替は行いません。新モデルの料金・割当と個別プロジェクトでの利用可否は別途確認してください。[15] [16] [17]
+
+Gemini 3系は `thinking_level=LOW` を使い、2.5系の `thinking_budget=1024` をそのまま送信しません。JSON生成と既存の厳密検査は維持し、形式修復は最大1回です。SDKは検証済みの `google-genai>=1.75.0,<2.0.0` を利用します。ログには接続先・モデル・APIバージョンと安全なステータスだけを出し、APIキーや生エラー本文は出しません。[18]
+
+Vertexで403が出た場合は、APIキーのAPI制限が `aiplatform.googleapis.com` を許可すること、対象プロジェクトのVertex AI API・課金が有効なこと、キーにバインドされたサービスアカウントに必要なVertex AI推論権限（一般的には `roles/aiplatform.user`）があることを確認します。GSC・GA4用の `GCP_SA_KEY` をGemini認証へ流用したり、そのアカウントへ自動で権限を追加したりはしません。Googleは本番利用にはADC認証を推奨していますが、本構成では指定のAPIキー方式を維持しています。[13] [14]
 
 ### GitHub Secrets
 
@@ -35,7 +45,7 @@ GeminiはGoogle AI StudioのGemini Developer API用キーを使用します。�
 - `GCP_SA_KEY`: サービスアカウントJSON全体。base64化せずJSONのまま登録します。
 - `GSC_SITE_URL`: GSCで登録済みのプロパティ識別子。ドメインプロパティなら `sc-domain:site-speedup.com`、URLプレフィックスなら `https://site-speedup.com/` のように登録値と一致させます。
 - `GA4_PROPERTY_ID`: 数値のGA4プロパティID。測定IDではありません。
-- `GEMINI_API_KEY`: Gemini Developer APIキー。
+- `GEMINI_API_KEY`: Gemini Developer APIキー、またはVertex AI用APIキー。`AQ.` 形式は既定でVertex AIへ接続します。
 
 Secretの値や登録の有無をログに出して確認しないでください。403等はAPI有効化、プロパティへのサービスアカウント追加、スコープ、キーの制限を確認します。GSCにデータが無い、対象ページの表示回数が足りない、クエリが匿名化されている等の場合、正常終了でもPRを作成しないことがあります。
 
@@ -162,3 +172,9 @@ PRレビューでは対象URLとソースの対応、集計期間とスコア、
 [10]: https://docs.github.com/en/rest/deployments/statuses "GitHub REST deployment statuses and success state"
 [11]: https://developers.google.com/search/blog/2023/08/howto-faq-changes "Google historical FAQ rich result restrictions"
 [12]: https://developers.google.com/search/updates "Google Search documentation updates including May 2026 FAQ deprecation"
+[13]: https://docs.cloud.google.com/vertex-ai/generative-ai/docs/start/api-keys "Google Cloud API key authentication and production ADC recommendation"
+[14]: https://docs.cloud.google.com/docs/authentication/api-keys "Google Cloud authorization keys bound to service accounts"
+[15]: https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions "Vertex model lifecycle and Gemini 2.5 Flash retirement"
+[16]: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash "Gemini 3.8 Flash model ID and supported capabilities on Google Cloud"
+[17]: https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash "Gemini 3.8 Flash Developer API model ID and capabilities"
+[18]: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking "Thinking levels for Gemini 3 and token budgets for Gemini 2.5"
