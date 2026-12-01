@@ -347,6 +347,24 @@ def gemini_error(exc: Exception, vertexai: bool, model: str) -> str:
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
     if not isinstance(code, int) or not 100 <= code <= 599:
         code = "unknown"
+    labels = set()
+    payload = getattr(exc, "details", None) or getattr(exc, "response_json", None)
+    if isinstance(payload, dict):
+        error = payload.get("error", payload)
+        if isinstance(error, dict):
+            reasons = {"SERVICE_DISABLED", "BILLING_DISABLED", "CONSUMER_INVALID", "IAM_PERMISSION_DENIED",
+                       "API_KEY_INVALID", "API_KEY_EXPIRED", "API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED",
+                       "API_KEY_IP_ADDRESS_BLOCKED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "SECURITY_POLICY_VIOLATED",
+                       "VPC_SERVICE_CONTROLS", "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED"}
+            details = error.get("details", [])
+            for item in details if isinstance(details, list) else []:
+                if isinstance(item, dict) and isinstance(item.get("reason"), str) and item["reason"] in reasons:
+                    labels.add(item["reason"])
+            # Some API-key errors expose only a message; classify a fixed phrase
+            # without emitting that message or any of its URL/key/project values.
+            if "api keys are not supported by this api" in str(error.get("message", "")).lower():
+                labels.add("API_KEY_NOT_SUPPORTED")
+    reason = ", reason=" + "+".join(sorted(labels)) if labels else ""
     hint = {
         400: "キーのAPI制限・JSON生成設定・モデルの対応パラメータを確認してください",
         401: "APIキーの有効性を確認してください",
@@ -355,7 +373,7 @@ def gemini_error(exc: Exception, vertexai: bool, model: str) -> str:
         429: "割当・レート制限・利用上限を確認してください",
     }.get(code, "対象APIの稼働状況・接続・SDK設定を確認してください")
     return (f"Gemini APIエラー (backend={'vertexai' if vertexai else 'developer'}, model={model}, status={code})。"
-            f"{hint}。キーと生レスポンスは非表示です")
+            f"{hint}{reason}。キーと生レスポンスは非表示です")
 
 
 def generate(context: str, queries: list[dict]) -> dict:

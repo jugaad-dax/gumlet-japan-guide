@@ -317,6 +317,29 @@ class GeminiTests(OfflineTestCase):
                 sdk.client.models.generate_content.assert_not_called()
                 sdk.client.close.assert_called_once_with()
 
+    def test_error_info_reasons_are_projected_to_fixed_labels_only(self):
+        for reason in ("API_KEY_SERVICE_BLOCKED", "SERVICE_DISABLED", "BILLING_DISABLED", "IAM_PERMISSION_DENIED"):
+            exc = provider_error(403)
+            exc.details = {"error": {"message": RAW_BODY, "details": [
+                {"reason": reason, "metadata": {"project": RAW_BODY, "api_key": VERTEX_KEY}},
+                {"reason": RAW_BODY}, {"reason": [RAW_BODY]}]}}
+            message = seo.gemini_error(exc, True, "gemini-3.8-flash")
+            self.assertIn("reason=" + reason, message)
+            self.assert_private_values_hidden(message)
+
+    def test_error_info_handles_malformed_details_and_classifies_only_fixed_phrase(self):
+        for payload in ([], None, {"error": None}, {"error": {"details": RAW_BODY}},
+                        {"error": {"details": [None, RAW_BODY, {"reason": {}}]}}):
+            exc = provider_error(403)
+            exc.details = payload
+            message = seo.gemini_error(exc, True, "gemini-3.8-flash")
+            self.assert_private_values_hidden(message)
+        exc = provider_error(403)
+        exc.details = {"error": {"message": "API keys are not supported by this API. " + RAW_BODY}}
+        message = seo.gemini_error(exc, True, "gemini-3.8-flash")
+        self.assertIn("reason=API_KEY_NOT_SUPPORTED", message)
+        self.assert_private_values_hidden(message)
+
 
 if __name__ == "__main__":
     unittest.main()
