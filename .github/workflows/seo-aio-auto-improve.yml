@@ -1,0 +1,363 @@
+name: SEO / AIO auto improve
+
+on:
+  schedule:
+    # Monday / Thursday 07:00 JST = Sunday / Wednesday 22:00 UTC.
+    - cron: '0 22 * * 0,3'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Analyze and generate in memory only (still calls paid APIs)'
+        type: boolean
+        required: true
+        default: true
+  pull_request:
+    branches: [main]
+    types: [closed]
+  deployment_status:
+
+# Grant permissions only in the job which needs them.
+permissions: {}
+concurrency:
+  group: seo-aio-optimize
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  optimize:
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+    steps:
+      - name: Check out main, never a PR head
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Stop if an auto-seo PR or today's branch already exists
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo 'run=false' >> "$GITHUB_OUTPUT"
+          branch="auto-seo/$(TZ=Asia/Tokyo date +%Y%m%d)"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          # Inspect all open PRs, not only the first result page or base=main.
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.ref | startswith("auto-seo/")) | .number')"
+          if [[ -n "$existing" ]]; then
+            echo '::notice::An open auto-seo PR exists; no new API analysis or generation.'
+            exit 0
+          fi
+          # Query through gh: checkout deliberately does not persist a token.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" >/dev/null 2>"$RUNNER_TEMP/seo-aio-ref-error"; then
+            echo '::notice::The JST daily branch already exists; leave it untouched.'
+            exit 0
+          elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/seo-aio-ref-error"; then
+            echo '::error::Cannot safely establish that the daily branch is absent.'
+            exit 1
+          fi
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'run=true' >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Python dependencies
+        if: steps.gate.outputs.run == 'true'
+        run: python -m pip install --disable-pip-version-check -r scripts/requirements.txt
+
+      - name: Run isolated mock unit tests (no API credentials)
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          compgen -G 'tests/test_seo_aio*.py' >/dev/null
+          python -m unittest discover -s tests -p 'test_seo_aio*.py'
+
+      - name: Analyze and propose one page
+        if: steps.gate.outputs.run == 'true'
+        id: optimizer
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          python scripts/seo_aio_optimizer.py --dry-run "$DRY_RUN" --report-dir "$RUNNER_TEMP/seo-aio"
+
+      - name: Validate static build, including proposed changes
+        if: steps.gate.outputs.run == 'true'
+        run: npm run build
+
+      - name: Verify dry-run or no-change has not modified source files
+        if: steps.gate.outputs.run == 'true' && (env.DRY_RUN == 'true' || steps.optimizer.outputs.changed != 'true')
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain --untracked-files=all)"
+          if [[ "$DRY_RUN" == 'true' ]]; then
+            test ! -e "$RUNNER_TEMP/seo-aio/report.json"
+            test ! -e "$RUNNER_TEMP/seo-aio/pr-body.md"
+          fi
+
+      - name: Validate report and exact diff, then stage only the allowlist
+        if: steps.gate.outputs.run == 'true' && env.DRY_RUN == 'false' && steps.optimizer.outputs.changed == 'true'
+        env:
+          OUTPUT_TARGET: ${{ steps.optimizer.outputs.target_file }}
+          OUTPUT_SITEMAP: ${{ steps.optimizer.outputs.sitemap_file }}
+          BRANCH: ${{ steps.gate.outputs.branch }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import datetime, json, math, os, pathlib, re, subprocess
+          from zoneinfo import ZoneInfo
+          root = pathlib.Path.cwd().resolve()
+          report_dir = pathlib.Path(os.environ['RUNNER_TEMP']) / 'seo-aio'
+          report = json.loads((report_dir / 'report.json').read_text(encoding='utf-8'))
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+          require(report.get('changed') is True, 'report.changed must be true')
+          target, sitemap = report.get('target_file'), report.get('sitemap_file')
+          require(isinstance(target, str) and re.fullmatch(r'[A-Za-z0-9_./-]+\.html', target), 'Unsafe target path')
+          parts = pathlib.PurePosixPath(target).parts
+          require(not target.startswith('/') and all(p not in {'.', '..'} for p in parts), 'Unsafe path traversal')
+          require(parts[0] in {'index.html', 'articles', 'guide', 'pricing', 'vimeo-alternative'}, 'Target outside site HTML roots')
+          require(sitemap is None or sitemap == 'sitemap.xml', 'Only root sitemap.xml is allowed')
+          require(target == os.environ['OUTPUT_TARGET'], 'Report/output target mismatch')
+          require((sitemap or '') == os.environ['OUTPUT_SITEMAP'], 'Report/output sitemap mismatch')
+          require(isinstance(report.get('url'), str) and report['url'].startswith('https://site-speedup.com/'), 'Invalid report URL')
+          score = report.get('score')
+          require(type(score) in (int, float) and math.isfinite(score), 'Invalid report score')
+          day = datetime.datetime.now(ZoneInfo('Asia/Tokyo')).date()
+          require(report.get('date') == day.isoformat() and os.environ['BRANCH'] == 'auto-seo/' + day.strftime('%Y%m%d'), 'JST date mismatch; rerun on the next date')
+          require((report_dir / 'pr-body.md').is_file() and (report_dir / 'pr-body.md').stat().st_size > 0, 'Missing PR body')
+          allowed = {target} | ({sitemap} if sitemap else set())
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+          for name in allowed:
+              path = root / name
+              require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root), 'Unsafe source file')
+              require(git('ls-files', '--error-unmatch', '--', name).strip(), 'Source must already be tracked')
+          require(not git('diff', '--cached', '--name-only', '-z'), 'Index was already modified')
+          require(not git('ls-files', '--others', '--exclude-standard', '-z'), 'Unexpected untracked files')
+          require(not git('diff', '--summary'), 'Mode changes, renames or deletions are not allowed')
+          changed = set(git('diff', '--name-only', '-z').decode().strip('\0').split('\0')) - {''}
+          require(target in changed and changed <= allowed, 'Actual diff exceeds the report allowlist')
+          subprocess.run(['git', 'diff', '--check'], check=True)
+          subprocess.run(['git', 'add', '--', *sorted(allowed)], check=True)
+          staged = set(git('diff', '--cached', '--name-only', '-z').decode().strip('\0').split('\0')) - {''}
+          require(staged == changed and staged <= allowed, 'Staged diff does not exactly match the approved diff')
+          require(not git('diff', '--name-only', '-z'), 'Unstaged changes remain')
+          subprocess.run(['git', 'diff', '--cached', '--check'], check=True)
+          PY
+
+      - name: Create a new daily branch and draft PR (never update main or an existing branch)
+        if: steps.gate.outputs.run == 'true' && env.DRY_RUN == 'false' && steps.optimizer.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.gate.outputs.branch }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" =~ ^auto-seo/[0-9]{8}$ ]]
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.ref | startswith("auto-seo/")) | .number')"
+          if [[ -n "$existing" ]]; then
+            echo '::notice::An auto-seo PR appeared during generation; discard this proposal.'
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" >/dev/null 2>"$RUNNER_TEMP/seo-aio-ref-error"; then
+            echo '::notice::The daily branch appeared during generation; do not update it.'
+            exit 0
+          elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/seo-aio-ref-error"; then
+            echo '::error::Branch existence check failed; refusing to push.'
+            exit 1
+          fi
+          git switch -c "$BRANCH"
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "chore(seo): propose one-page improvement ${BRANCH#auto-seo/}"
+          gh auth setup-git
+          # Empty expected SHA is an atomic create-only lease, NOT permission to
+          # overwrite an existing ref. A concurrent branch creation rejects push.
+          git push --force-with-lease="refs/heads/$BRANCH:" origin "HEAD:refs/heads/$BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --draft \
+            --title "SEO/AIO 改善案 ${BRANCH#auto-seo/}（レビュー必須）" \
+            --body-file "$RUNNER_TEMP/seo-aio/pr-body.md"
+
+      - name: Remove temporary analysis reports
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/seo-aio" "$RUNNER_TEMP/seo-aio-ref-error"
+
+  purge:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
+       github.event.pull_request.base.ref == 'main' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'auto-seo/')) ||
+      (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      deployments: read
+    steps:
+      # No checkout: never execute code from an event's PR head.
+      - name: Wait for the matching production deployment, then optionally purge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PAGES_ENVIRONMENT: ${{ vars.CLOUDFLARE_PAGES_ENVIRONMENT }}
+          PAGES_APP_SLUG: ${{ vars.CLOUDFLARE_PAGES_APP_SLUG || 'cloudflare-workers-and-pages' }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, pathlib, re, subprocess, time
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import quote, urlencode
+          from urllib.request import Request, urlopen
+          def warning(message):
+              print('::warning::' + message)
+          zone, token = os.getenv('CLOUDFLARE_ZONE_ID'), os.getenv('CLOUDFLARE_API_TOKEN')
+          if not zone or not token:
+              print('::notice::Optional Cloudflare secrets are absent; skip purge.')
+              raise SystemExit(0)
+          if not re.fullmatch(r'[a-fA-F0-9]{32}', zone):
+              raise SystemExit('Invalid Cloudflare zone ID')
+          environment, app_slug = os.getenv('PAGES_ENVIRONMENT'), os.environ['PAGES_APP_SLUG']
+          if not environment:
+              warning('Set CLOUDFLARE_PAGES_ENVIRONMENT to the exact production GitHub deployment environment; skip purge.')
+              raise SystemExit(0)
+          repo = os.environ['GITHUB_REPOSITORY']
+          event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+          deadline = time.monotonic() + 300
+          def api(path):
+              remaining = deadline - time.monotonic()
+              if remaining <= 0:
+                  raise TimeoutError()
+              result = subprocess.run(['gh', 'api', '-H', 'Accept: application/vnd.github+json',
+                                       f'repos/{repo}/{path}'], capture_output=True, text=True,
+                                      timeout=min(20, remaining), check=True)
+              return json.loads(result.stdout)
+          def relevant(pr, sha):
+              return (pr.get('merged_at') and pr.get('merge_commit_sha') == sha
+                      and pr.get('base', {}).get('ref') == 'main'
+                      and pr.get('head', {}).get('ref', '').startswith('auto-seo/')
+                      and (pr.get('head', {}).get('repo') or {}).get('full_name') == repo)
+          def deployment_ok(dep, sha):
+              return (dep.get('sha') == sha and dep.get('environment') == environment
+                      and not dep.get('transient_environment', False))
+          def success(dep, sha):
+              if not deployment_ok(dep, sha):
+                  return False
+              statuses = api(f"deployments/{int(dep['id'])}/statuses?per_page=1")
+              if not statuses or statuses[0].get('state') != 'success':
+                  return False
+              status = statuses[0]
+              app = dep.get('performed_via_github_app') or status.get('performed_via_github_app') or {}
+              creator = (status.get('creator') or dep.get('creator') or {}).get('login', '')
+              return app.get('slug') == app_slug or creator == app_slug + '[bot]'
+          try:
+              if os.environ['GITHUB_EVENT_NAME'] == 'pull_request':
+                  pr = api(f"pulls/{int(event['pull_request']['number'])}")
+                  sha = pr.get('merge_commit_sha', '')
+                  if not sha or not relevant(pr, sha):
+                      print('::notice::Not a merged same-repository auto-seo PR into main; skip.')
+                      raise SystemExit(0)
+                  ready = False
+                  while time.monotonic() < deadline:
+                      deployments = api('deployments?' + urlencode({'sha': sha, 'environment': environment, 'per_page': 100}))
+                      # Use the newest matching deployment, not a historic successful retry.
+                      matches = [d for d in deployments if deployment_ok(d, sha)]
+                      newest = max(matches, key=lambda d: d['id']) if matches else None
+                      if newest and success(newest, sha):
+                          ready = True
+                          break
+                      print('Waiting for the exact merge SHA production deployment (up to 5 minutes)...', flush=True)
+                      time.sleep(min(15, max(0, deadline - time.monotonic())))
+              else:
+                  dep = api(f"deployments/{int(event['deployment']['id'])}")
+                  sha = dep.get('sha', '')
+                  if not sha or not success(dep, sha):
+                      print('::notice::Not a trusted successful production Pages deployment; skip.')
+                      raise SystemExit(0)
+                  prs = api(f'commits/{sha}/pulls?per_page=100')
+                  matches = [p for p in prs if relevant(p, sha)]
+                  if len(matches) != 1:
+                      print('::notice::Deployment is not tied to exactly one merged auto-seo PR; skip.')
+                      raise SystemExit(0)
+                  pr, ready = api(f"pulls/{int(matches[0]['number'])}"), True
+                  if not relevant(pr, sha):
+                      raise SystemExit(0)
+              if not ready:
+                  warning('No verified successful production deployment within 5 minutes; skip purge. A later deployment_status success can retry.')
+                  raise SystemExit(0)
+              # Give metadata retrieval its own short budget after the deployment gate.
+              deadline = time.monotonic() + 30
+              files = api(f"pulls/{int(pr['number'])}/files?per_page=100")
+              if len(files) != pr.get('changed_files'):
+                  warning('PR file list is incomplete; skip purge.')
+                  raise SystemExit(0)
+              html_files = []
+              for f in files:
+                  name = f['filename']
+                  if f['status'] != 'modified' or not re.fullmatch(r'[A-Za-z0-9_./-]+', name) or any(p in {'.', '..'} for p in name.split('/')):
+                      raise ValueError('Unsafe PR diff')
+                  if name == 'sitemap.xml':
+                      continue
+                  if not name.endswith('.html') or name.split('/')[0] not in {'index.html', 'articles', 'guide', 'pricing', 'vimeo-alternative'}:
+                      raise ValueError('PR diff is outside the source allowlist')
+                  html_files.append(name)
+              if len(html_files) != 1:
+                  raise ValueError('Expected exactly one changed HTML page')
+              name = html_files[0]
+              if name == 'index.html':
+                  path = '/'
+              elif name.endswith('/index.html'):
+                  path = '/' + name[:-len('index.html')]
+              else:
+                  path = '/' + name[:-len('.html')]
+              origin = 'https://site-speedup.com'
+              urls = sorted({origin + '/', origin + '/sitemap.xml', origin + quote(path, safe='/-._~'), origin + '/' + quote(name, safe='/-._~')})
+          except (subprocess.CalledProcessError, subprocess.TimeoutExpired, TimeoutError, ValueError, KeyError, TypeError):
+              warning('Could not verify the production deployment or safe merged PR diff; no purge was sent.')
+              raise SystemExit(0)
+          request = Request(f'https://api.cloudflare.com/client/v4/zones/{zone}/purge_cache',
+                            data=json.dumps({'files': urls}).encode(), method='POST',
+                            headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+          try:
+              with urlopen(request, timeout=30) as response:
+                  result = json.load(response)
+              if result.get('success') is not True:
+                  raise SystemExit('Cloudflare rejected the purge request; inspect token permissions and zone.')
+          except (HTTPError, URLError, TimeoutError, ValueError):
+              raise SystemExit('Cloudflare purge API failed; raw response suppressed to protect credentials.')
+          print('Cloudflare accepted the URL-scoped purge after verified production deployment.')
+          PY

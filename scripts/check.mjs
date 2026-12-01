@@ -109,7 +109,15 @@ assert(llms.includes('Vimeoとのコスト比較'));
 assert(llms.includes('署名付きURL'));
 assert(llms.includes('WordPress'));
 assert.equal((sitemap.match(/<loc>https:\/\/site-speedup\.com\//g) || []).length, 13, 'thirteen sitemap URLs');
-assert.equal((sitemap.match(new RegExp(`<lastmod>${releaseDate}<\\/lastmod>`, 'g')) || []).length, 13, 'all modified sitemap dates');
+// The optimizer updates only the selected URL; do not require identical dates.
+const sitemapDates = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map(match => match[1]);
+assert.equal(sitemapDates.length, routes.length, 'one lastmod per sitemap URL');
+const currentDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date());
+for (const modified of sitemapDates) {
+  assert(/^\d{4}-\d{2}-\d{2}$/.test(modified), `ISO lastmod: ${modified}`);
+  assert.equal(new Date(`${modified}T00:00:00Z`).toISOString().slice(0, 10), modified, 'valid calendar date');
+  assert(modified >= releaseDate && modified <= currentDate, `lastmod within published range: ${modified}`);
+}
 for (const bot of ['Googlebot', 'Google-Extended', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot']) assert(robots.includes(`User-agent: ${bot}\nAllow: /`), bot);
 assert(robots.includes('Sitemap: https://site-speedup.com/sitemap.xml'));
 for (const directive of ['Cache-Control: public, max-age=0, must-revalidate', 'https://analytics.google.com', 'https://static.cloudflareinsights.com', 'Last-Modified: Sat, 28 Nov 2026 00:00:00 GMT']) assert(headers.includes(directive), directive);

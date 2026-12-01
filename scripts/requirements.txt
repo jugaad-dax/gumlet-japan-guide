@@ -1,0 +1,8 @@
+# Google clients; major versions bounded to avoid unreviewed breaking upgrades.
+google-api-python-client>=2.160.0,<3.0.0
+google-auth>=2.38.0,<3.0.0
+google-auth-httplib2>=0.2.0,<1.0.0
+google-analytics-data>=0.18.17,<1.0.0
+google-genai>=1.30.0,<2.0.0
+beautifulsoup4>=4.13.0,<5.0.0
+httplib2>=0.22.0,<1.0.0
