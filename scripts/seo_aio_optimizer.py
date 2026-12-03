@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 import unicodedata
 from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
@@ -23,6 +24,7 @@ import xml.etree.ElementTree as ET
 
 SITE_URL = "https://site-speedup.com/"
 MODEL = "gemini-3.8-flash"
+FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 START = "<!-- AI-SEO-AUTO-START -->"
 END = "<!-- AI-SEO-AUTO-END -->"
 SCHEMA_START = "<!-- AI-SEO-AUTO-SCHEMA-START -->"
@@ -342,11 +344,44 @@ def gemini_settings() -> tuple[bool, str]:
     return vertexai, model
 
 
+def gemini_model_candidates(vertexai: bool, primary: str) -> list[str]:
+    """Stay on one backend; only absent configuration enables its defaults."""
+    configured = os.getenv("GEMINI_FALLBACK_MODELS")
+    if configured is None:
+        fallbacks = () if vertexai else FALLBACK_MODELS
+    elif not configured.strip():
+        fallbacks = ()
+    else:
+        fallbacks = tuple(value.strip() for value in configured.split(","))
+    if len(fallbacks) > 2 or any(not re.fullmatch(
+            r"gemini-[0-9]+(?:\.[0-9]+)?-flash(?:-lite)?", value) for value in fallbacks):
+        raise OptimizerError("GEMINI_FALLBACK_MODELSはstable FlashモデルIDをカンマ区切りで最大2つ指定してください（値は非表示）")
+    return list(dict.fromkeys((primary, *fallbacks)))
+
+
+def gemini_status(exc: Exception) -> int | str:
+    """Extract only an HTTP status, never a provider's raw status or message."""
+    for code in (getattr(exc, "code", None), getattr(exc, "status_code", None),
+                 getattr(getattr(exc, "response", None), "status_code", None)):
+        if isinstance(code, int) and not isinstance(code, bool) and 100 <= code <= 599:
+            return code
+    return "unknown"
+
+
+def gemini_is_timeout(exc: Exception) -> bool:
+    """Recognize transport timeouts by type, without inspecting secret-bearing text."""
+    if isinstance(exc, TimeoutError):
+        return True
+    try:
+        import httpx
+    except ImportError:
+        return False
+    return isinstance(exc, httpx.TimeoutException)
+
+
 def gemini_error(exc: Exception, vertexai: bool, model: str) -> str:
     """Fixed diagnostics only: provider exception strings can contain API keys."""
-    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    if not isinstance(code, int) or not 100 <= code <= 599:
-        code = "unknown"
+    code = gemini_status(exc)
     labels = set()
     payload = getattr(exc, "details", None) or getattr(exc, "response_json", None)
     if isinstance(payload, dict):
@@ -355,7 +390,8 @@ def gemini_error(exc: Exception, vertexai: bool, model: str) -> str:
             reasons = {"SERVICE_DISABLED", "BILLING_DISABLED", "CONSUMER_INVALID", "IAM_PERMISSION_DENIED",
                        "API_KEY_INVALID", "API_KEY_EXPIRED", "API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED",
                        "API_KEY_IP_ADDRESS_BLOCKED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "SECURITY_POLICY_VIOLATED",
-                       "VPC_SERVICE_CONTROLS", "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED"}
+                       "VPC_SERVICE_CONTROLS", "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED",
+                       "MODEL_HIGH_DEMAND", "MODEL_OVERLOADED"}
             details = error.get("details", [])
             for item in details if isinstance(details, list) else []:
                 if isinstance(item, dict) and isinstance(item.get("reason"), str) and item["reason"] in reasons:
@@ -364,6 +400,9 @@ def gemini_error(exc: Exception, vertexai: bool, model: str) -> str:
             # without emitting that message or any of its URL/key/project values.
             if "api keys are not supported by this api" in str(error.get("message", "")).lower():
                 labels.add("API_KEY_NOT_SUPPORTED")
+            for label in ("MODEL_HIGH_DEMAND", "MODEL_OVERLOADED"):
+                if re.search(r"\b" + label + r"\b", str(error.get("message", ""))):
+                    labels.add(label)
     reason = ", reason=" + "+".join(sorted(labels)) if labels else ""
     hint = {
         400: "キーのAPI制限・JSON生成設定・モデルの対応パラメータを確認してください",
@@ -381,6 +420,8 @@ def generate(context: str, queries: list[dict]) -> dict:
     from google import genai
     from google.genai import types
     vertexai, model = gemini_settings()
+    candidates = gemini_model_candidates(vertexai, model)
+    deadline = time.monotonic() + 15 * 60
     # JSON Schema uses only provider-supported primitive/object/array constraints.
     string = {"type": "string"}
     answer = {"type": "object", "properties": {"@type": string, "text": string}, "required": ["@type", "text"]}
@@ -407,30 +448,75 @@ json_ld: @context=https://schema.org、@type=FAQPage、mainEntityの各Question.
     # with a key. Vertex uses the global publisher endpoint in this SDK mode.
     try:
         client = genai.Client(vertexai=vertexai, api_key=os.environ["GEMINI_API_KEY"].strip(),
-                              http_options=types.HttpOptions(base_url=base_url, api_version=version, timeout=90000))
+                              http_options=types.HttpOptions(base_url=base_url, api_version=version, timeout=90000,
+                                  retry_options=types.HttpRetryOptions(attempts=1)))
     except Exception as exc:
-        raise OptimizerError(gemini_error(exc, vertexai, model)) from exc
+        raise OptimizerError(gemini_error(exc, vertexai, model)) from None
     try:
-        # One semantic repair, maximum two generation calls. SDK retries transient errors.
-        thinking = (types.ThinkingConfig(thinking_budget=1024) if model.startswith("gemini-2.5-")
-                    else types.ThinkingConfig(thinking_level="LOW"))
-        for attempt in range(2):
+        # SDK 1.75.0 defaults to one attempt; make that explicit above. Only this
+        # application retries: at most three, shared across semantic repair calls
+        # for each model. A new model never resets a quota/timeout failure.
+        for model_index, model in enumerate(candidates):
+            retries = 0
+            model_instruction = instruction
             try:
-                response = client.models.generate_content(model=model, contents=json.dumps({
-                    "search_queries": queries, "existing_content": context}, ensure_ascii=False),
-                    config=types.GenerateContentConfig(system_instruction=instruction, response_mime_type="application/json",
-                        response_json_schema=schema, temperature=1.0, max_output_tokens=8192,
-                        thinking_config=thinking))
+                thinking = (types.ThinkingConfig(thinking_budget=1024) if model.startswith("gemini-2.5-")
+                            else types.ThinkingConfig(thinking_level="LOW"))
             except Exception as exc:
-                raise OptimizerError(gemini_error(exc, vertexai, model)) from exc
-            try:
-                return validate_generation(json.loads(response.text or ""))
-            except (ValueError, TypeError) as exc:
-                if attempt:
-                    raise OptimizerError("Gemini出力が2回とも検証に失敗しました。ファイルは変更しません") from exc
-                instruction += "\n前回の出力が形式検証に失敗しました。文字数・FAQ数・スキーマの一致を再確認してください。"
+                raise OptimizerError(gemini_error(exc, vertexai, model)) from None
+            next_model = False
+            for attempt in range(2):
+                while True:
+                    if time.monotonic() >= deadline:
+                        raise OptimizerError("Gemini生成の総実行時間上限（15分）に達しました。ファイルは変更しません")
+                    try:
+                        response = client.models.generate_content(model=model, contents=json.dumps({
+                            "search_queries": queries, "existing_content": context}, ensure_ascii=False),
+                            config=types.GenerateContentConfig(system_instruction=model_instruction, response_mime_type="application/json",
+                                response_json_schema=schema, temperature=1.0, max_output_tokens=8192,
+                                thinking_config=thinking))
+                        break
+                    except Exception as exc:
+                        status = gemini_status(exc)
+                        timeout = gemini_is_timeout(exc)
+                        # Authentication, billing and request errors are never
+                        # retried or bypassed by switching models/backends.
+                        retryable = status in {408, 429, 503, 504} or timeout
+                        if status in {400, 401, 402, 403, 404}:
+                            retryable = False
+                        if retryable and retries < 3:
+                            delay = (10, 20, 40)[retries]
+                            if time.monotonic() + delay >= deadline:
+                                raise OptimizerError("Gemini生成の総実行時間上限（15分）に達しました。ファイルは変更しません") from None
+                            retries += 1
+                            print(f"Gemini: backend={'vertexai' if vertexai else 'developer'}, model={model}, "
+                                  f"status={status}, timeout={timeout}, retry={retries}, delay={delay}", flush=True)
+                            time.sleep(delay)
+                            continue
+                        # Only missing/unavailable models can fall back. In
+                        # particular, exhausted quota/timeouts fail closed.
+                        if not timeout and status in {404, 503} and model_index + 1 < len(candidates):
+                            print(f"Gemini: backend={'vertexai' if vertexai else 'developer'}, model={model}, "
+                                  f"status={status}, timeout={timeout}, retry={retries}, delay=0", flush=True)
+                            next_model = True
+                            break
+                        raise OptimizerError(gemini_error(exc, vertexai, model)) from None
+                if next_model:
+                    break
+                try:
+                    data = validate_generation(json.loads(response.text or ""))
+                except (ValueError, TypeError):
+                    if attempt:
+                        raise OptimizerError("Gemini出力が2回とも検証に失敗しました。ファイルは変更しません") from None
+                    model_instruction += "\n前回の出力が形式検証に失敗しました。文字数・FAQ数・スキーマの一致を再確認してください。"
+                    continue
+                print(f"Gemini: generation succeeded (backend={'vertexai' if vertexai else 'developer'}, model={model})", flush=True)
+                return data
     finally:
-        client.close()
+        try:
+            client.close()
+        except Exception as exc:
+            raise OptimizerError(gemini_error(exc, vertexai, model)) from None
     raise OptimizerError("生成に失敗しました")
 
 

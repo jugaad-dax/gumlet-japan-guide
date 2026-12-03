@@ -32,9 +32,19 @@ PR作成だけが失敗してブランチが残った場合は、同日再実行
 
 `AQ.` という文字列だけでAPIの利用許可先までは確定できません。Google Cloudのサービスアカウントに紐付いたauthorization keyは、許可・制限に応じてVertex AIやGemini Developer APIで使用されるため、キーのAPI制限と接続先を一致させてください。`GEMINI_BACKEND` の省略・空文字・`developer` はDeveloper接続です。従来の `auto` も互換性のため受け付けますが、キー形式の自動判定はせずDeveloperへ接続します。旧値 `vertexai` や未知の値は安全な設定エラーで停止し、Vertexを選ぶ別名としては受け付けません。ローカル実行時も同名の環境変数が利用できます。[14]
 
-既定モデルは **`gemini-3.8-flash`** です。2026年12月3日にDeveloper APIの公式モデル一覧・詳細を再確認し、最新の汎用Flashの安定版として維持しています。Developer APIとVertex AIの双方で構造化出力に対応しています。任意のRepository Variable `GEMINI_MODEL` で利用可能なモデルIDを明示設定できます。モデルの自動フォールバックや接続先の再試行切替は行いません。モデルの掲載は、個別プロジェクトでの認証・利用可能性や割当を保証するものではありません。[16] [17] [19]
+第1候補は **`gemini-3.8-flash`** です。任意のRepository Variable `GEMINI_MODEL` で第1候補を明示設定できます。Developer APIでは、503の再試行を使い切った場合または404の場合に、**登録済みSecretで実際のJSON生成に成功した安定Flash系モデル** `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` の順にフォールバックします。接続先や認証情報は変更しません。Vertex側に、Developerでしか成功確認できていない候補を自動流用しません。[16] [17] [19] [22]
 
-Gemini 3系は `thinking_level=LOW` を使い、2.5系の `thinking_budget=1024` をそのまま送信しません。JSON生成と既存の厳密検査は維持し、形式修復は最大1回です。SDKは検証済みの `google-genai>=1.75.0,<2.0.0` を利用します。ログには接続先・モデル・APIバージョンと安全なステータスだけを出し、APIキーや生エラー本文は出しません。[18]
+HTTP 503・429・408・504とタイムアウトは、初回に加えて最大3回、**10秒 → 20秒 → 40秒** 待って再試行します。SDK 1.75.0では `retry_options` 未指定だと再試行されないため、SDK側を `HttpRetryOptions(attempts=1)` に固定し、アプリ側の再試行だけを使います。400・401・402・403は設定・認証・課金の問題として即停止し、再試行やモデル変更で回避しません。429・タイムアウトの再試行を使い切った場合も別モデルへ逃がしません。フォールバック条件は503・404だけです。[20]
+
+Gemini 3系は `thinking_level=LOW` を使い、2.5系の手動指定にだけ `thinking_budget=1024` を使います。JSON生成と既存の厳密検査は維持し、意味上の形式修復は各モデルにつき最大1回です。通信再試行の上限3回は同じモデルの形式修復と共有します。各リクエストのタイムアウトは90秒、生成全体には15分の期限を設け、API呼び出し・待機前に検査します。期限直前の1リクエストが最大90秒延びる可能性はありますが、無限に待ち続けません。全候補の失敗・検証不合格時は、ソースを更新せず失敗を正しく報告します。障害を隠して緑にする処理はありません。
+
+SDKは `google-genai>=1.75.0,<2.0.0` を利用します。ログには接続先・候補モデル・APIバージョン・安全なステータス・再試行番号と待機秒数・実際に生成成功したモデルを出し、APIキーや生エラー本文は出しません。ローカルの `GEMINI_FALLBACK_MODELS` 環境変数で最大2件の安定Flash IDをカンマ区切り指定できます。未設定なら組込み候補、明示空文字ならフォールバックなしです。preview・latestなどの可変IDやFlash以外は代替候補に受け付けません。[18]
+
+### 接続先・モデルを実測する手動診断
+
+`SEO / AIO Gemini API probe` は手動実行だけの診断workflowです。既存の `GEMINI_API_KEY` をActions内の環境変数として読み、両APIのモデル一覧と、候補ごとの短い `generate_content` を実測します。モデル一覧に掲載されただけでは生成成功とみなしません。通常の診断は3.8 Flash・3.6 Flash・3.5 Flash-Liteを両APIで確認し、`fallback_only=true` はDeveloperの3.5 Flash-Lite・3.1 Flash-Liteだけを追加確認します。実APIの少額課金・割当消費は発生し得ますが、HTML・sitemap・PRは変更せず、Secret・生レスポンス・生成本文は保存しません。
+
+2026年12月3日の実測では、Developerのモデル一覧は成功、3.8 Flashと3.6 Flashの生成は `503 / UNAVAILABLE / MODEL_HIGH_DEMAND`、3.5 Flash-Liteと3.1 Flash-LiteのJSON生成は200で成功しました。Vertexの生成は `403 / SERVICE_DISABLED` でした。原因は「キーが全APIで使えない」ことではなく、Developerの第1候補の混雑に対して再試行・動作済み代替候補がなかったことです。[21] [22]
 
 Developer接続で403が出た場合は、**APIキーを作成したプロジェクト**の [Generative Language API](https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com) の有効化、キーのAPI制限が `generativelanguage.googleapis.com` を許可すること、Developer API側で必要な課金・割当を確認します。Vertex AI APIの有効化やVertex専用ロールの追加でDeveloper APIの接続先を変更することはありません。
 
@@ -88,7 +98,7 @@ PYTHONDONTWRITEBYTECODE=1 python3.12 scripts/seo_aio_optimizer.py \
 
 **dry-runはオフラインmockではありません。** GSCとGA4を読み、対象ページが選ばれるとGeminiへ本文と検索クエリ・集計値を送信して生成します。Geminiの課金・割当消費と外部データ送信は発生し得ます。意味上の検証失敗時は最大2回生成を試みるため、1回分だけの費用とは限りません。Google側の利用条件とデータ取扱いを確認してください。
 
-dry-runの本体はHTML、sitemap、レポートを一切作成・更新せず、分析・生成結果をstdoutへ出します。Actions内では機械連携用の `$GITHUB_OUTPUT` へのメタデータ追記だけは行い、`changed=false` とします。依存インストールや `npm run build` が作る環境・無視対象 `dist/` は、本体の無書き込み保証とは別です。workflowは追跡ファイルの差分と未追跡ファイルがないこと、dry-runレポートが存在しないことを検査します。
+dry-runの本体はHTML、sitemap、レポートを一切作成・更新せず、分析・生成結果をstdoutへ出します。Actions内では機械連携用の `$GITHUB_OUTPUT` へのメタデータ追記だけは行い、`changed=false` とします。依存インストールや `npm run build` が作る環境・無視対象 `dist/` は、本体の無書き込み保証とは別です。workflowは追跡ファイルの差分と未追跡ファイルがないこと、dry-runレポートが存在しないことを検査します。冒頭の `model` は第1候補であり、フォールバック時の実利用モデルは `Gemini: generation succeeded` のログで確認します。
 
 非dry-runでは次のコマンドをworkflowが実行します。ローカルで実行する場合も、`--report-dir` は必ずリポジトリ外にします。
 
@@ -185,3 +195,6 @@ PRレビューでは対象URLとソースの対応、集計期間とスコア、
 [17]: https://aistudio.google.com/docs/models/gemini-3.8-flash "Gemini 3.8 Flash Developer API model ID and capabilities"
 [18]: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking "Thinking levels for Gemini 3 and token budgets for Gemini 2.5"
 [19]: https://aistudio.google.com/docs/models "Gemini Developer API model catalog"
+[20]: https://aistudio.google.com/docs/troubleshooting "Gemini transient errors and retry strategy"
+[21]: https://github.com/jugaad-dax/gumlet-japan-guide/actions/runs/47074351891 "Registered-key API and model inference probe on December 3 2026"
+[22]: https://github.com/jugaad-dax/gumlet-japan-guide/actions/runs/47074780735 "Successful Developer API inference for two stable Flash-Lite fallback models"

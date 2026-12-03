@@ -45,7 +45,7 @@ def mocked_gemini(responses=None, constructor_error=None):
     genai = types.ModuleType("google.genai")
     genai.__path__ = []
     sdk_types = types.ModuleType("google.genai.types")
-    for name in ("HttpOptions", "ThinkingConfig", "GenerateContentConfig"):
+    for name in ("HttpOptions", "HttpRetryOptions", "ThinkingConfig", "GenerateContentConfig"):
         setattr(sdk_types, name, mock.Mock(
             name=name, side_effect=lambda **kwargs: types.SimpleNamespace(**kwargs)))
     client = types.SimpleNamespace(
@@ -60,13 +60,15 @@ def mocked_gemini(responses=None, constructor_error=None):
         yield types.SimpleNamespace(client=client, constructor=genai.Client, types=sdk_types)
 
 
-class GeminiTests(OfflineTestCase):
+class GeminiOfflineTestCase(OfflineTestCase):
     def setUp(self):
         super().setUp()
         # Never inherit a runner's API keys, Google routing, ADC or GITHUB_OUTPUT.
         self.enterContext(mock.patch.dict(os.environ, {}, clear=True))
         self.enterContext(mock.patch.object(socket, "create_connection", side_effect=AssertionError("Network forbidden")))
         self.enterContext(mock.patch.object(socket, "getaddrinfo", side_effect=AssertionError("DNS forbidden")))
+        self.sleep = self.enterContext(mock.patch.object(seo.time, "sleep"))
+        self.monotonic = self.enterContext(mock.patch.object(seo.time, "monotonic", return_value=0.0))
         self.stdout = self.enterContext(redirect_stdout(io.StringIO()))
         self.stderr = self.enterContext(redirect_stderr(io.StringIO()))
 
@@ -78,7 +80,12 @@ class GeminiTests(OfflineTestCase):
     def assert_client_options(self, sdk, vertexai, key):
         version = "v1" if vertexai else "v1beta"
         base_url = "https://aiplatform.googleapis.com/" if vertexai else "https://generativelanguage.googleapis.com/"
-        options = {"base_url": base_url, "api_version": version, "timeout": 90000}
+        sdk.types.HttpRetryOptions.assert_called_once_with(attempts=1)
+        # The stub's side_effect produces the instance used by HttpOptions.
+        retry_options = sdk.types.HttpOptions.call_args.kwargs["retry_options"]
+        self.assertEqual(vars(retry_options), {"attempts": 1})
+        options = {"base_url": base_url, "api_version": version, "timeout": 90000,
+                   "retry_options": retry_options}
         sdk.types.HttpOptions.assert_called_once_with(**options)
         kwargs = sdk.constructor.call_args.kwargs
         self.assertEqual(sdk.constructor.call_args.args, ())
@@ -88,6 +95,8 @@ class GeminiTests(OfflineTestCase):
         self.assertEqual(kwargs["api_key"], key)
         self.assertEqual(vars(kwargs["http_options"]), options)
 
+
+class GeminiTests(GeminiOfflineTestCase):
     def test_settings_default_developer_and_auto_ignore_key_prefix_and_default_model(self):
         for key in (VERTEX_KEY, DEVELOPER_KEY, "AQx.not-vertex", "aq.lowercase"):
             for backend in (None, "", " \t", "developer", " DEVELOPER ", "auto", " AUTO "):
@@ -286,17 +295,25 @@ class GeminiTests(OfflineTestCase):
                 sdk.client.close.assert_not_called()
 
     def test_generation_api_errors_are_not_repaired_and_always_close(self):
-        for code in (400, 401, 403, 404, 429, 503):
+        for code in (400, 401, 402, 403, 404, 408, 429, 503, 504):
             for after_repair in (False, True):
-                replies = ([types.SimpleNamespace(text="{}")] if after_repair else []) + [provider_error(code)]
+                retryable = code in (408, 429, 503, 504)
+                transport_calls = 4 if retryable else 1
+                replies = ([types.SimpleNamespace(text="{}")] if after_repair else []) + [
+                    provider_error(code) for _ in range(transport_calls)]
                 with self.subTest(code=code, after_repair=after_repair), mock.patch.dict(os.environ, {
-                        "GEMINI_API_KEY": VERTEX_KEY, "GEMINI_BACKEND": "vertex"}, clear=True), mocked_gemini(replies) as sdk:
+                        "GEMINI_API_KEY": VERTEX_KEY, "GEMINI_BACKEND": "vertex",
+                        "GEMINI_FALLBACK_MODELS": ""}, clear=True), mocked_gemini(replies) as sdk:
+                    self.sleep.reset_mock()
                     with self.assertRaises(seo.OptimizerError) as raised:
                         seo.generate("合成本文", [])
                     message = str(raised.exception)
                     self.assertIn(f"backend=vertexai, model=gemini-3.8-flash, status={code}", message)
                     self.assert_private_values_hidden(message)
-                    self.assertEqual(sdk.client.models.generate_content.call_count, 2 if after_repair else 1)
+                    self.assertEqual(sdk.client.models.generate_content.call_count,
+                                     transport_calls + int(after_repair))
+                    self.assertEqual(self.sleep.call_args_list,
+                                     [mock.call(10), mock.call(20), mock.call(40)] if retryable else [])
                     sdk.client.close.assert_called_once_with()
 
     def test_error_status_is_allowlisted_and_close_runs_if_config_setup_fails(self):
@@ -313,12 +330,10 @@ class GeminiTests(OfflineTestCase):
             with self.subTest(config=constructor), mock.patch.dict(os.environ, {
                     "GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini() as sdk:
                 getattr(sdk.types, constructor).side_effect = RuntimeError("synthetic-config-error")
-                expected = RuntimeError if constructor == "ThinkingConfig" else seo.OptimizerError
-                with self.assertRaises(expected) as raised:
+                with self.assertRaises(seo.OptimizerError) as raised:
                     seo.generate("合成本文", [])
-                if expected is seo.OptimizerError:
-                    self.assertIn("status=unknown", str(raised.exception))
-                    self.assertNotIn("synthetic-config-error", str(raised.exception))
+                self.assertIn("status=unknown", str(raised.exception))
+                self.assertNotIn("synthetic-config-error", str(raised.exception))
                 sdk.client.models.generate_content.assert_not_called()
                 sdk.client.close.assert_called_once_with()
 
