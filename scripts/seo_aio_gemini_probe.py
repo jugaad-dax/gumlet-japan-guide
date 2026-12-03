@@ -6,14 +6,14 @@ is not proof of inference access: every candidate gets a generate_content call.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
 
-from seo_aio_optimizer import gemini_error
-
 # Stable text Flash-family IDs confirmed in Google's catalog on 2026-12-03.
 PROBE_MODELS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+FALLBACK_PROBE_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 STATUSES = {"INVALID_ARGUMENT", "FAILED_PRECONDITION", "UNAUTHENTICATED", "PERMISSION_DENIED",
             "NOT_FOUND", "RESOURCE_EXHAUSTED", "INTERNAL", "UNAVAILABLE", "DEADLINE_EXCEEDED"}
 REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED", "CONSUMER_INVALID", "IAM_PERMISSION_DENIED",
@@ -31,7 +31,7 @@ def error_fields(exc: Exception) -> dict:
     if isinstance(payload, dict):
         error = payload.get("error", payload)
         if isinstance(error, dict):
-            if error.get("status") in STATUSES:
+            if isinstance(error.get("status"), str) and error["status"] in STATUSES:
                 result["api_status"] = error["status"]
             details = error.get("details", [])
             result["reasons"] = sorted({item["reason"] for item in details
@@ -52,7 +52,7 @@ def emit(record: dict) -> None:
     print("GEMINI_PROBE " + json.dumps(record, sort_keys=True), flush=True)
 
 
-def probe() -> bool:
+def probe(models=PROBE_MODELS, backends=(False, True)) -> bool:
     from google import genai
     from google.genai import types
 
@@ -61,7 +61,7 @@ def probe() -> bool:
         emit({"operation": "configuration", "result": "missing_secret"})
         return False
     successes = []
-    for vertexai in (False, True):
+    for vertexai in backends:
         backend = "vertex" if vertexai else "developer"
         client = None
         try:
@@ -73,12 +73,12 @@ def probe() -> bool:
                 listed = set()
                 for item in client.models.list(config=types.ListModelsConfig(query_base=True, page_size=100)):
                     model = (item.name or "").rsplit("/", 1)[-1]
-                    if model in PROBE_MODELS:
+                    if model in models:
                         listed.add(model)
                 emit({"backend": backend, "operation": "list", "result": "success", "candidates_listed": sorted(listed)})
             except Exception as exc:
                 emit({"backend": backend, "operation": "list", "result": "error", **error_fields(exc)})
-            for model in PROBE_MODELS:
+            for model in models:
                 try:
                     response = client.models.generate_content(model=model,
                         contents='Return a JSON object with the single field probe set to the string ok.',
@@ -95,7 +95,7 @@ def probe() -> bool:
                     emit({"backend": backend, "operation": "generate_content", "model": model,
                           "result": "error", **error_fields(exc)})
         except Exception as exc:
-            # Keep the existing production sanitizer, not exception str/repr.
+            # Never print exception str/repr, even on client construction errors.
             emit({"backend": backend, "operation": "client", "result": "error", **error_fields(exc)})
         finally:
             if client is not None:
@@ -109,7 +109,11 @@ def probe() -> bool:
 
 if __name__ == "__main__":
     try:
-        sys.exit(0 if probe() else 1)
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--fallback-only", action="store_true")
+        args = parser.parse_args()
+        ok = probe(FALLBACK_PROBE_MODELS, (False,)) if args.fallback_only else probe()
+        sys.exit(0 if ok else 1)
     except Exception:
         emit({"operation": "probe", "result": "internal_error_raw_details_hidden"})
         sys.exit(1)

@@ -2,6 +2,11 @@ name: SEO / AIO Gemini API probe
 
 on:
   workflow_dispatch:
+    inputs:
+      fallback_only:
+        description: 'Probe two stable Flash-Lite fallbacks on Developer API only'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,4 +37,10 @@ jobs:
       - name: Probe both APIs and stable Flash inference without exposing keys
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python scripts/seo_aio_gemini_probe.py
+          FALLBACK_ONLY: ${{ inputs.fallback_only && 'true' || 'false' }}
+        run: |
+          if [[ "$FALLBACK_ONLY" == 'true' ]]; then
+            python scripts/seo_aio_gemini_probe.py --fallback-only
+          else
+            python scripts/seo_aio_gemini_probe.py
+          fi
