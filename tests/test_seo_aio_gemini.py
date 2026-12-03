@@ -251,6 +251,32 @@ class GeminiTests(GeminiOfflineTestCase):
             sdk.client.close.assert_called_once_with()
         self.assert_private_values_hidden()
 
+    def test_validation_diagnostics_expose_only_fixed_reason_and_character_count(self):
+        invalid = generated_fixture()
+        invalid["definition"] = "短い"
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
+                [response(invalid), response()]) as sdk:
+            self.assertEqual(seo.generate("合成本文", []), generated_fixture())
+            instruction = sdk.client.models.generate_content.call_args.kwargs["config"].system_instruction
+            self.assertIn("検証分類=TEXT_LENGTH", instruction)
+            self.assertIn("definitionの実文字数=2", instruction)
+            self.assertNotIn("短い", instruction)
+        self.assertIn("reason=TEXT_LENGTH, definition_length=2", self.stdout.getvalue())
+        self.assertNotIn("短い", self.stdout.getvalue())
+        self.assert_private_values_hidden()
+
+    def test_validation_failure_reports_model_and_fixed_schema_reason(self):
+        invalid = generated_fixture()
+        invalid["json_ld"]["mainEntity"][0]["name"] = RAW_BODY
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
+                [response(invalid), response(invalid)]) as sdk:
+            with self.assertRaises(seo.OptimizerError) as raised:
+                seo.generate("合成本文", [])
+            message = str(raised.exception)
+            self.assertIn("model=gemini-3.8-flash, reason=JSON_LD_MISMATCH", message)
+            self.assertEqual(sdk.client.models.generate_content.call_count, 2)
+            self.assert_private_values_hidden(message)
+
     def test_semantic_invalid_or_empty_responses_are_repaired_before_return(self):
         bad_length = generated_fixture()
         bad_length["definition"] = "短い"

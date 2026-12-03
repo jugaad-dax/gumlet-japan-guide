@@ -96,7 +96,9 @@ PYTHONDONTWRITEBYTECODE=1 python3.12 scripts/seo_aio_optimizer.py \
   --dry-run true --report-dir /tmp/seo-aio
 ```
 
-**dry-runはオフラインmockではありません。** GSCとGA4を読み、対象ページが選ばれるとGeminiへ本文と検索クエリ・集計値を送信して生成します。Geminiの課金・割当消費と外部データ送信は発生し得ます。意味上の検証失敗時は最大2回生成を試みるため、1回分だけの費用とは限りません。Google側の利用条件とデータ取扱いを確認してください。
+**dry-runはオフラインmockではありません。** GSCとGA4を読み、対象ページが選ばれるとGeminiへ本文と検索クエリ・集計値を送信して生成します。Geminiの課金・割当消費と外部データ送信は発生し得ます。意味上の検証は各モデルで初回と修復1回まで行い、通信再試行とモデル切り替えもあるため、1回分だけの費用とは限りません。Google側の利用条件とデータ取扱いを確認してください。
+
+形式検証で停止した場合、`Gemini: validation_failed` に実利用モデル、試行番号、`TEXT_LENGTH` や `JSON_LD_MISMATCH` 等の固定分類、定義文の文字数だけを表示します。生レスポンスや例外本文は出さず、具体的な検証分類と文字数を修復指示へ返します。検証基準を緩めたり、不合格の出力を成功扱いにしたりしません。
 
 dry-runの本体はHTML、sitemap、レポートを一切作成・更新せず、分析・生成結果をstdoutへ出します。Actions内では機械連携用の `$GITHUB_OUTPUT` へのメタデータ追記だけは行い、`changed=false` とします。依存インストールや `npm run build` が作る環境・無視対象 `dist/` は、本体の無書き込み保証とは別です。workflowは追跡ファイルの差分と未追跡ファイルがないこと、dry-runレポートが存在しないことを検査します。冒頭の `model` は第1候補であり、フォールバック時の実利用モデルは `Gemini: generation succeeded` のログで確認します。
 

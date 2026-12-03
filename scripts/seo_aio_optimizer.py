@@ -503,12 +503,36 @@ json_ld: @context=https://schema.org、@type=FAQPage、mainEntityの各Question.
                         raise OptimizerError(gemini_error(exc, vertexai, model)) from None
                 if next_model:
                     break
+                data = None
                 try:
-                    data = validate_generation(json.loads(response.text or ""))
-                except (ValueError, TypeError):
+                    data = json.loads(response.text or "")
+                    data = validate_generation(data)
+                except (ValueError, TypeError) as exc:
+                    # Project only our fixed validator messages to stable labels.
+                    # Never echo provider text, generated content or exception text.
+                    validation_reason = {
+                        "生成JSONのキーが仕様と一致しません": "JSON_KEYS",
+                        "生成テキストの長さが制約外です": "TEXT_LENGTH",
+                        "生成テキストにHTML・URL・コードが含まれています": "UNSAFE_TEXT",
+                        "生成テキストに制御文字が含まれています": "CONTROL_CHARACTER",
+                        "要点数は3〜5件必要です": "POINT_COUNT",
+                        "FAQ数は3〜5問必要です": "FAQ_COUNT",
+                        "FAQの形式が不正です": "FAQ_SHAPE",
+                        "生成FAQが重複しています": "DUPLICATE_FAQ",
+                        "JSON-LDと表示FAQが一致しません": "JSON_LD_MISMATCH",
+                    }.get(str(exc), "JSON_PARSE_OR_TYPE")
+                    definition_length = (len(data["definition"]) if isinstance(data, dict)
+                                         and isinstance(data.get("definition"), str) else -1)
+                    print(f"Gemini: validation_failed (backend={'vertexai' if vertexai else 'developer'}, "
+                          f"model={model}, attempt={attempt + 1}, reason={validation_reason}, "
+                          f"definition_length={definition_length})", flush=True)
                     if attempt:
-                        raise OptimizerError("Gemini出力が2回とも検証に失敗しました。ファイルは変更しません") from None
-                    model_instruction += "\n前回の出力が形式検証に失敗しました。文字数・FAQ数・スキーマの一致を再確認してください。"
+                        raise OptimizerError(f"Gemini出力が2回とも検証に失敗しました "
+                                             f"(model={model}, reason={validation_reason})。ファイルは変更しません") from None
+                    model_instruction += ("\n前回の出力が形式検証に失敗しました。"
+                                          f"検証分類={validation_reason}、definitionの実文字数={definition_length}。"
+                                          "definitionは40〜60文字、要点3〜5件、FAQ3〜5問です。"
+                                          "文字数・FAQ数・スキーマの一致を再確認してください。")
                     continue
                 print(f"Gemini: generation succeeded (backend={'vertexai' if vertexai else 'developer'}, model={model})", flush=True)
                 return data
