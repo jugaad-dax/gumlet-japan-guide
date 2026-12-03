@@ -88,19 +88,19 @@ class GeminiTests(OfflineTestCase):
         self.assertEqual(kwargs["api_key"], key)
         self.assertEqual(vars(kwargs["http_options"]), options)
 
-    def test_settings_auto_routes_trimmed_aq_keys_and_defaults_model(self):
-        for key, expected in ((VERTEX_KEY, True), (DEVELOPER_KEY, False),
-                              ("AQx.not-vertex", False), ("aq.lowercase", False)):
-            for backend in (None, "", " \t", " AUTO "):
+    def test_settings_default_developer_and_auto_ignore_key_prefix_and_default_model(self):
+        for key in (VERTEX_KEY, DEVELOPER_KEY, "AQx.not-vertex", "aq.lowercase"):
+            for backend in (None, "", " \t", "developer", " DEVELOPER ", "auto", " AUTO "):
                 env = {"GEMINI_API_KEY": " \t" + key + "\n"}
                 if backend is not None:
                     env["GEMINI_BACKEND"] = backend
                 with self.subTest(key=key, backend=backend), mock.patch.dict(os.environ, env, clear=True):
-                    self.assertEqual(seo.gemini_settings(), (expected, "gemini-3.8-flash"))
+                    self.assertEqual(seo.gemini_settings(), (False, "gemini-3.8-flash"))
 
     def test_settings_explicit_backend_overrides_key_prefix(self):
         for key in (VERTEX_KEY, DEVELOPER_KEY):
-            for backend, expected in ((" vertexAI ", True), (" DEVELOPER ", False)):
+            for backend, expected in (("vertex", True), (" VERTEX ", True),
+                                      (" DEVELOPER ", False), (" AUTO ", False)):
                 with self.subTest(key=key, backend=backend), mock.patch.dict(
                         os.environ, {"GEMINI_API_KEY": key, "GEMINI_BACKEND": backend}, clear=True):
                     self.assertEqual(seo.gemini_settings(), (expected, "gemini-3.8-flash"))
@@ -119,7 +119,7 @@ class GeminiTests(OfflineTestCase):
                 self.assert_private_values_hidden(str(raised.exception))
 
     def test_invalid_backend_is_rejected_without_echoing_value_or_building_client(self):
-        for backend in ("vertex", "true", "auto/" + RAW_BODY, RAW_BODY):
+        for backend in ("vertexai", " VertexAI ", "true", "auto/" + RAW_BODY, RAW_BODY):
             with self.subTest(backend=backend), mock.patch.dict(os.environ, {
                     "GEMINI_API_KEY": DEVELOPER_KEY, "GEMINI_BACKEND": backend}, clear=True), mocked_gemini() as sdk:
                 with self.assertRaises(seo.OptimizerError) as raised:
@@ -177,24 +177,29 @@ class GeminiTests(OfflineTestCase):
         self.assertIn("backend=developer, model=gemini-3.8-flash, api_version=v1beta", self.stdout.getvalue())
         self.assert_private_values_hidden()
 
-    def test_auto_vertex_ignores_conflicting_google_environment_and_adc(self):
+    def test_default_and_auto_developer_ignore_conflicting_google_environment_and_adc(self):
         env = {"GEMINI_API_KEY": "\t" + VERTEX_KEY + " ", "GOOGLE_API_KEY": DEVELOPER_KEY,
-               "GOOGLE_GENAI_USE_VERTEXAI": "false", "GOOGLE_CLOUD_PROJECT": RAW_BODY,
+               "GOOGLE_GENAI_USE_VERTEXAI": "true", "GOOGLE_CLOUD_PROJECT": RAW_BODY,
                "GOOGLE_CLOUD_LOCATION": "synthetic-region", "GOOGLE_APPLICATION_CREDENTIALS": "/nonexistent/" + RAW_BODY,
                "GOOGLE_VERTEX_BASE_URL": "https://example.invalid/" + RAW_BODY,
                "GOOGLE_GEMINI_BASE_URL": "https://example.invalid/" + RAW_BODY,
                "GCP_SA_KEY": json.dumps({"project_id": RAW_BODY, "private_key": RAW_BODY})}
-        with mock.patch.dict(os.environ, env, clear=True), mocked_gemini() as sdk:
-            self.assertEqual(seo.generate("合成本文", []), generated_fixture())
-            self.assert_client_options(sdk, True, VERTEX_KEY)
-            sdk.client.close.assert_called_once_with()
-        self.assertIn("backend=vertexai, model=gemini-3.8-flash, api_version=v1", self.stdout.getvalue())
+        for backend in (None, "", " \t", " AUTO "):
+            case_env = dict(env)
+            if backend is not None:
+                case_env["GEMINI_BACKEND"] = backend
+            with self.subTest(backend=backend), mock.patch.dict(os.environ, case_env, clear=True), mocked_gemini() as sdk:
+                self.assertEqual(seo.generate("合成本文", []), generated_fixture())
+                self.assert_client_options(sdk, False, VERTEX_KEY)
+                sdk.client.close.assert_called_once_with()
+        self.assertIn("backend=developer, model=gemini-3.8-flash, api_version=v1beta", self.stdout.getvalue())
+        self.assertNotIn("backend=vertexai", self.stdout.getvalue())
         self.assert_private_values_hidden()
 
     def test_forced_backend_wins_over_key_prefix_and_sdk_environment(self):
         for backend, key, vertexai, google_mode in (
                 ("developer", VERTEX_KEY, False, "true"),
-                ("vertexai", DEVELOPER_KEY, True, "false")):
+                (" VERTEX ", DEVELOPER_KEY, True, "false")):
             env = {"GEMINI_API_KEY": key, "GEMINI_BACKEND": backend,
                    "GOOGLE_GENAI_USE_VERTEXAI": google_mode,
                    "GOOGLE_API_KEY": RAW_BODY, "GOOGLE_CLOUD_PROJECT": RAW_BODY,
@@ -264,7 +269,7 @@ class GeminiTests(OfflineTestCase):
                 self.assert_private_values_hidden(str(raised.exception))
 
     def test_client_constructor_error_exposes_only_safe_backend_model_and_status(self):
-        for key, backend, code, status in ((VERTEX_KEY, "vertexai", 403, None),
+        for key, backend, code, status in ((VERTEX_KEY, "developer", 403, None),
                                            (DEVELOPER_KEY, "developer", None, 401)):
             with self.subTest(backend=backend), mock.patch.dict(os.environ, {
                     "GEMINI_API_KEY": key, "GEMINI_MODEL": "gemini-3.8-flash-preview"}, clear=True), mocked_gemini(
@@ -285,7 +290,7 @@ class GeminiTests(OfflineTestCase):
             for after_repair in (False, True):
                 replies = ([types.SimpleNamespace(text="{}")] if after_repair else []) + [provider_error(code)]
                 with self.subTest(code=code, after_repair=after_repair), mock.patch.dict(os.environ, {
-                        "GEMINI_API_KEY": VERTEX_KEY}, clear=True), mocked_gemini(replies) as sdk:
+                        "GEMINI_API_KEY": VERTEX_KEY, "GEMINI_BACKEND": "vertex"}, clear=True), mocked_gemini(replies) as sdk:
                     with self.assertRaises(seo.OptimizerError) as raised:
                         seo.generate("合成本文", [])
                     message = str(raised.exception)

@@ -28,17 +28,19 @@ PR作成だけが失敗してブランチが残った場合は、同日再実行
 
 ### Geminiの接続先・モデル
 
-`GEMINI_API_KEY` はGoogle AI StudioのGemini Developer APIキーと、Google Cloud側のVertex AI APIキーの両方に対応します。既定の `auto` 判定では、前後の空白を除いたキーが `AQ.` で始まる場合だけ `vertexai=True`、それ以外は `vertexai=False` を明示して初期化します。Vertex側では `api_version=v1` とAPIキーを使い、プロジェクトID・リージョン・ADC認証情報を同時に渡しません。このSDKのAPIキーモードはグローバルのpublisher endpointに接続します。Developer側は `v1beta` です。[13]
+`GEMINI_API_KEY` の形式にかかわらず、既定では **Gemini Developer API** に接続します。`AQ.` で始まるキーでも `vertexai=False` を明示し、`https://generativelanguage.googleapis.com/` と `api_version=v1beta` を固定します。任意のRepository Variable `GEMINI_BACKEND` を **`vertex` に明示設定した場合だけ** `vertexai=True` とし、`https://aiplatform.googleapis.com/` と `v1` を使います。プロジェクトID・リージョン・ADC認証情報をAPIキーと同時に渡しません。VertexのAPIキーモードはグローバルのpublisher endpointに接続します。[13]
 
-`AQ.` という文字列だけでAPIの利用許可先までは確定できません。Google Cloudのサービスアカウントに紐付いたauthorization keyは、許可・制限に応じてVertex AIやGemini Developer APIで使用されるため、キーのAPI制限と接続先を一致させてください。任意のRepository Variable `GEMINI_BACKEND` を `vertexai` または `developer` にすると自動判定を上書きできます。省略時は `auto` です。ローカル実行時も同名の環境変数が利用できます。[14]
+`AQ.` という文字列だけでAPIの利用許可先までは確定できません。Google Cloudのサービスアカウントに紐付いたauthorization keyは、許可・制限に応じてVertex AIやGemini Developer APIで使用されるため、キーのAPI制限と接続先を一致させてください。`GEMINI_BACKEND` の省略・空文字・`developer` はDeveloper接続です。従来の `auto` も互換性のため受け付けますが、キー形式の自動判定はせずDeveloperへ接続します。旧値 `vertexai` や未知の値は安全な設定エラーで停止し、Vertexを選ぶ別名としては受け付けません。ローカル実行時も同名の環境変数が利用できます。[14]
 
-既定モデルは **`gemini-3.8-flash`** です。2026年12月1日の公式確認ではVertex AI・Gemini Developer API双方で構造化出力に対応しています。従来の `gemini-2.5-flash` はVertex側のライフサイクル表で2026年10月20日の提供終了が案内されているため変更しました。任意のRepository Variable `GEMINI_MODEL` で利用可能なモデルIDを明示設定できます。モデルの自動フォールバックや接続先の再試行切替は行いません。新モデルの料金・割当と個別プロジェクトでの利用可否は別途確認してください。[15] [16] [17]
+既定モデルは **`gemini-3.8-flash`** です。2026年12月3日にDeveloper APIの公式モデル一覧・詳細を再確認し、最新の汎用Flashの安定版として維持しています。Developer APIとVertex AIの双方で構造化出力に対応しています。任意のRepository Variable `GEMINI_MODEL` で利用可能なモデルIDを明示設定できます。モデルの自動フォールバックや接続先の再試行切替は行いません。モデルの掲載は、個別プロジェクトでの認証・利用可能性や割当を保証するものではありません。[16] [17] [19]
 
 Gemini 3系は `thinking_level=LOW` を使い、2.5系の `thinking_budget=1024` をそのまま送信しません。JSON生成と既存の厳密検査は維持し、形式修復は最大1回です。SDKは検証済みの `google-genai>=1.75.0,<2.0.0` を利用します。ログには接続先・モデル・APIバージョンと安全なステータスだけを出し、APIキーや生エラー本文は出しません。[18]
 
+Developer接続で403が出た場合は、**APIキーを作成したプロジェクト**の [Generative Language API](https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com) の有効化、キーのAPI制限が `generativelanguage.googleapis.com` を許可すること、Developer API側で必要な課金・割当を確認します。Vertex AI APIの有効化やVertex専用ロールの追加でDeveloper APIの接続先を変更することはありません。
+
 Vertexで403が出た場合は、APIキーのAPI制限が `aiplatform.googleapis.com` を許可すること、対象プロジェクトのVertex AI API・課金が有効なこと、キーにバインドされたサービスアカウントに必要なVertex AI推論権限（一般的には `roles/aiplatform.user`）があることを確認します。GSC・GA4用の `GCP_SA_KEY` をGemini認証へ流用したり、そのアカウントへ自動で権限を追加したりはしません。Googleは本番利用にはADC認証を推奨していますが、本構成では指定のAPIキー方式を維持しています。[13] [14]
 
-ログの `reason=SERVICE_DISABLED` は、Google側が対象サービスを未有効化として拒否したことを示します。Vertex接続では、**APIキーを作成したプロジェクト**を選んで [Vertex AI API](https://console.cloud.google.com/apis/library/aiplatform.googleapis.com) を有効にし、反映後に `dry_run=true` を再実行してください。別プロジェクトのAPIを有効にしても解消しません。`API_KEY_SERVICE_BLOCKED` はキーのAPI制限、`IAM_PERMISSION_DENIED` はバインド先の権限を確認します。これらの分類だけを固定文字列で表示し、プロジェクト番号等のエラー詳細は公開しません。Developer APIを使う意図のキーなら、Vertexを追加で有効化する代わりに `GEMINI_BACKEND=developer` を明示する方法もあります。
+ログの `reason=SERVICE_DISABLED` は、Google側が対象サービスを未有効化として拒否したことを示します。ログの `backend=developer` ならGenerative Language API、`backend=vertexai` なら [Vertex AI API](https://console.cloud.google.com/apis/library/aiplatform.googleapis.com) を、キーを作成したプロジェクトで有効にし、反映後に `dry_run=true` を再実行してください。別プロジェクトのAPIを有効にしても解消しません。`API_KEY_SERVICE_BLOCKED` はキーのAPI制限、`IAM_PERMISSION_DENIED` はバインド先の権限を確認します。これらの分類だけを固定文字列で表示し、プロジェクト番号等のエラー詳細は公開しません。
 
 ### GitHub Secrets
 
@@ -47,9 +49,11 @@ Vertexで403が出た場合は、APIキーのAPI制限が `aiplatform.googleapis
 - `GCP_SA_KEY`: サービスアカウントJSON全体。base64化せずJSONのまま登録します。
 - `GSC_SITE_URL`: GSCで登録済みのプロパティ識別子。ドメインプロパティなら `sc-domain:site-speedup.com`、URLプレフィックスなら `https://site-speedup.com/` のように登録値と一致させます。
 - `GA4_PROPERTY_ID`: 数値のGA4プロパティID。測定IDではありません。
-- `GEMINI_API_KEY`: Gemini Developer APIキー、またはVertex AI用APIキー。`AQ.` 形式は既定でVertex AIへ接続します。
+- `GEMINI_API_KEY`: 接続先で利用を許可されたAPIキー。`AQ.` 形式でも既定はDeveloper APIです。Vertex専用キーを使う場合だけ `GEMINI_BACKEND=vertex` を明示します。
 
 Secretの値や登録の有無をログに出して確認しないでください。403等はAPI有効化、プロパティへのサービスアカウント追加、スコープ、キーの制限を確認します。GSCにデータが無い、対象ページの表示回数が足りない、クエリが匿名化されている等の場合、正常終了でもPRを作成しないことがあります。
+
+外部GitHub連携がSecret APIで `403 Resource not accessible by integration` となる場合、その連携からSecretを上書きできません。リポジトリ管理者が上記の設定画面で既存の `GEMINI_API_KEY` を編集・保存してください。キーをworkflow、ソース、コマンド引数、ログ、返信へ貼り付けて代替しないでください。Secret更新前のdry-runと新しいキーによる実API検証は区別します。
 
 GSCのHTTP 400は、まず `GSC_SITE_URL` の形式とGSC管理画面の登録値を照合してください。`site-speedup.com` だけ、`sc-domain:https://site-speedup.com/`、URLプレフィックスの末尾 `/` 欠落等は正しいプロパティ識別子ではありません。本体は対象サイトの識別子形式を事前検査し、前後の空白だけ除去します。ログは処理段階と固定のエラー分類だけを表示し、Secret値やAPIの生エラー本文は表示しません。
 
@@ -178,5 +182,6 @@ PRレビューでは対象URLとソースの対応、集計期間とスコア、
 [14]: https://docs.cloud.google.com/docs/authentication/api-keys "Google Cloud authorization keys bound to service accounts"
 [15]: https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions "Vertex model lifecycle and Gemini 2.5 Flash retirement"
 [16]: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash "Gemini 3.8 Flash model ID and supported capabilities on Google Cloud"
-[17]: https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash "Gemini 3.8 Flash Developer API model ID and capabilities"
+[17]: https://aistudio.google.com/docs/models/gemini-3.8-flash "Gemini 3.8 Flash Developer API model ID and capabilities"
 [18]: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking "Thinking levels for Gemini 3 and token budgets for Gemini 2.5"
+[19]: https://aistudio.google.com/docs/models "Gemini Developer API model catalog"

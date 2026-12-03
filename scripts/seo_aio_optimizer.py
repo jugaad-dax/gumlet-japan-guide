@@ -324,18 +324,18 @@ def validate_generation(data: dict) -> dict:
 
 
 def gemini_settings() -> tuple[bool, str]:
-    """AQ authorization keys default to Vertex; an explicit backend wins.
+    """Use Developer API for every key unless backend=vertex is explicit.
 
-    A key prefix is a routing hint, not proof of which API its restrictions allow.
+    Key prefixes do not determine the API. Legacy auto now means Developer.
     Never log the key or infer a project/region from unrelated GSC credentials.
     """
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         raise OptimizerError("GitHub Secret GEMINI_API_KEY が未設定です")
-    backend = os.getenv("GEMINI_BACKEND", "").strip().lower() or "auto"
-    if backend not in {"auto", "vertexai", "developer"}:
-        raise OptimizerError("GEMINI_BACKENDはauto、vertexai、developerのいずれかを指定してください")
-    vertexai = key.startswith("AQ.") if backend == "auto" else backend == "vertexai"
+    backend = os.getenv("GEMINI_BACKEND", "").strip().lower() or "developer"
+    if backend not in {"auto", "vertex", "developer"}:
+        raise OptimizerError("GEMINI_BACKENDはdeveloper、vertexのいずれかを指定してください（autoはDeveloper互換）")
+    vertexai = backend == "vertex"
     model = os.getenv("GEMINI_MODEL", "").strip() or MODEL
     if not re.fullmatch(r"gemini-[0-9][a-z0-9.-]{1,79}", model):
         raise OptimizerError("GEMINI_MODELにはgemini-で始まるモデルIDだけを指定してください（値は非表示）")
@@ -368,7 +368,8 @@ def gemini_error(exc: Exception, vertexai: bool, model: str) -> str:
     hint = {
         400: "キーのAPI制限・JSON生成設定・モデルの対応パラメータを確認してください",
         401: "APIキーの有効性を確認してください",
-        403: "対象APIの有効化・課金・キーのAPI制限・バインド先サービスアカウントのVertex AI権限を確認してください",
+        403: ("Vertex AI APIの有効化・課金・キーのAPI制限・バインド先サービスアカウントのVertex AI権限を確認してください"
+              if vertexai else "Generative Language APIの有効化・キーのAPI制限・Developer APIの課金状態を確認してください"),
         404: "モデルの提供終了・対象APIでの利用可否を確認してください。GEMINI_MODELとGEMINI_BACKENDで明示設定できます",
         429: "割当・レート制限・利用上限を確認してください",
     }.get(code, "対象APIの稼働状況・接続・SDK設定を確認してください")
