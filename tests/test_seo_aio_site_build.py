@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from scripts import seo_aio_optimizer as optimizer
+from test_seo_aio_optimizer import assert_html_update, html_update_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,15 +36,27 @@ class SiteCompatibility(unittest.TestCase):
                     path = optimizer.normalize_path(url)
                     source = optimizer.source_file(copy, path)
                     original = optimizer.read_source(source)
-                    updated = optimizer.update_source(original, data)
-                    self.assertEqual(optimizer.strip_generated(updated), original)
-                    optimizer.write_source(source, updated)
-                    (copy / "sitemap.xml").write_text(optimizer.update_sitemap(sitemap, path, optimizer.today_jst().isoformat()))
-                    for check in ("scripts/check.mjs", "scripts/check-cro.mjs"):
-                        result = subprocess.run(["node", check], cwd=copy, capture_output=True, text=True)
-                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    optimizer.write_source(source, original)
-                    (copy / "sitemap.xml").write_text(sitemap)
+                    for state, initial in html_update_cases(original, data):
+                        with self.subTest(state=state):
+                            if state != "repository_state":
+                                for marker in (optimizer.START, optimizer.END, optimizer.SCHEMA_START, optimizer.SCHEMA_END):
+                                    self.assertEqual(initial.count(marker), int(state == "with_generated"))
+                            updated = optimizer.update_source(initial, data)
+                            if state == "with_generated":
+                                self.assertNotEqual(updated, initial)
+                                self.assertNotEqual(optimizer.BLOCK.search(updated)[0], optimizer.BLOCK.search(initial)[0])
+                                self.assertNotEqual(optimizer.SCHEMA_BLOCK.search(updated)[0], optimizer.SCHEMA_BLOCK.search(initial)[0])
+                            assert_html_update(self, initial, updated, data)
+                            self.assertEqual(optimizer.update_source(updated, data), updated)
+                            try:
+                                optimizer.write_source(source, updated)
+                                (copy / "sitemap.xml").write_text(optimizer.update_sitemap(sitemap, path, optimizer.today_jst().isoformat()))
+                                for check in ("scripts/check.mjs", "scripts/check-cro.mjs"):
+                                    result = subprocess.run(["node", check], cwd=copy, capture_output=True, text=True)
+                                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                            finally:
+                                optimizer.write_source(source, original)
+                                (copy / "sitemap.xml").write_text(sitemap)
 
 
 if __name__ == "__main__":
