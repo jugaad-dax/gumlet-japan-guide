@@ -41,6 +41,7 @@ jobs:
       pull-requests: write
     env:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+      AUTO_MERGE_ENABLED: ${{ vars.AUTO_MERGE_ENABLED == 'true' && 'true' || 'false' }}
     steps:
       - name: Check out main, never a PR head
         uses: actions/checkout@v4
@@ -56,6 +57,11 @@ jobs:
         run: |
           set -euo pipefail
           echo 'run=false' >> "$GITHUB_OUTPUT"
+          if [[ "${AUTO_MERGE_ENABLED:-false}" == 'true' ]]; then
+            echo "AUTO_MERGE_ENABLED=true: normal PR; protected squash merge enabled. DRY_RUN=$DRY_RUN"
+          else
+            echo "AUTO_MERGE_ENABLED=false: draft PR; automatic merge disabled. DRY_RUN=$DRY_RUN"
+          fi
           branch="auto-seo/$(TZ=Asia/Tokyo date +%Y%m%d)"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           # Inspect all open PRs, not only the first result page or base=main.
@@ -99,6 +105,23 @@ jobs:
           compgen -G 'tests/test_seo_aio*.py' >/dev/null
           python -m unittest discover -s tests -p 'test_seo_aio*.py'
 
+      - name: Record the main SHA used for generation
+        if: steps.gate.outputs.run == 'true'
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base_sha="$(git rev-parse HEAD)"
+          [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
+          test -z "$(git status --porcelain --untracked-files=all)"
+          remote_base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$remote_base" != "$base_sha" ]]; then
+            echo '::error::main moved before generation; rerun from the current main.'
+            exit 1
+          fi
+          echo "sha=$base_sha" >> "$GITHUB_OUTPUT"
+
       - name: Analyze and propose one page
         if: steps.gate.outputs.run == 'true'
         id: optimizer
@@ -112,6 +135,13 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/seo_aio_optimizer.py --dry-run "$DRY_RUN" --report-dir "$RUNNER_TEMP/seo-aio"
+
+      - name: Re-run all isolated mock unit tests after generation (no API credentials)
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          compgen -G 'tests/test_seo_aio*.py' >/dev/null
+          python -m unittest discover -s tests -p 'test_seo_aio*.py'
 
       - name: Validate static build, including proposed changes
         if: steps.gate.outputs.run == 'true'
@@ -129,15 +159,21 @@ jobs:
 
       - name: Validate report and exact diff, then stage only the allowlist
         if: steps.gate.outputs.run == 'true' && env.DRY_RUN == 'false' && steps.optimizer.outputs.changed == 'true'
+        id: validated
         env:
           OUTPUT_TARGET: ${{ steps.optimizer.outputs.target_file }}
           OUTPUT_SITEMAP: ${{ steps.optimizer.outputs.sitemap_file }}
           BRANCH: ${{ steps.gate.outputs.branch }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
+          [[ "${DRY_RUN:-true}" == 'false' ]] || exit 0
           python - <<'PY'
-          import datetime, json, math, os, pathlib, re, subprocess
+          import datetime, html, json, math, os, pathlib, re, subprocess, sys
           from zoneinfo import ZoneInfo
+          from bs4 import BeautifulSoup
+          sys.path.insert(0, str(pathlib.Path.cwd() / 'scripts'))
+          import seo_aio_optimizer as seo
           root = pathlib.Path.cwd().resolve()
           report_dir = pathlib.Path(os.environ['RUNNER_TEMP']) / 'seo-aio'
           report = json.loads((report_dir / 'report.json').read_text(encoding='utf-8'))
@@ -162,33 +198,114 @@ jobs:
           allowed = {target} | ({sitemap} if sitemap else set())
           def git(*args):
               return subprocess.check_output(['git', *args])
+          base_sha = os.environ['BASE_SHA']
+          require(re.fullmatch(r'[0-9a-f]{40}', base_sha), 'Invalid generation base SHA')
+          require(git('rev-parse', 'HEAD').decode().strip() == base_sha, 'Local HEAD moved during generation')
           for name in allowed:
               path = root / name
               require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root), 'Unsafe source file')
               require(git('ls-files', '--error-unmatch', '--', name).strip(), 'Source must already be tracked')
+          old_bytes = git('show', f'HEAD:{target}')
+          new_bytes = (root / target).read_bytes()
+          old, new = old_bytes.decode('utf-8'), new_bytes.decode('utf-8')
+          # Independent byte stripping also rejects nested/overlapping marker pairs.
+          def outside_markers(value, generated):
+              spans = []
+              for begin, finish in ((seo.START, seo.END), (seo.SCHEMA_START, seo.SCHEMA_END)):
+                  begin, finish = begin.encode(), finish.encode()
+                  count = value.count(begin)
+                  require(count == value.count(finish) and count <= 1, 'Broken or duplicate markers')
+                  require(not generated or count == 1, 'Generated marker pair is missing')
+                  if count:
+                      start, end = value.index(begin), value.index(finish) + len(finish)
+                      require(start < end - len(finish), 'Reversed marker pair')
+                      spans.append((start, end))
+              spans.sort()
+              require(len(spans) < 2 or spans[0][1] <= spans[1][0], 'Overlapping generated markers')
+              for start, end in reversed(spans):
+                  value = value[:start] + value[end:]
+              return value
+          old_clean = outside_markers(old_bytes, False)
+          require(outside_markers(new_bytes, True) == old_clean, 'Bytes outside generated markers changed')
+          require(seo.strip_generated(old).encode() == old_clean == seo.strip_generated(new).encode(), 'strip_generated did not preserve the original page')
+          # Protect all old CTA/affiliate anchors, iframes and JSON-LD verbatim.
+          clean = old_clean.decode('utf-8')
+          for pattern in (r'<a\b[^>]*>[\s\S]*?</a\s*>', r'<iframe\b[\s\S]*?</iframe\s*>'):
+              require(re.findall(pattern, clean, re.I) == re.findall(pattern, new, re.I), 'Existing anchors or iframes changed')
+          schema_block = seo.SCHEMA_BLOCK.search(new)[0]
+          generated_scripts = list(seo.LD.finditer(schema_block))
+          require(len(generated_scripts) == 1, 'Expected exactly one generated JSON-LD script')
+          require([s[0] for s in seo.LD.finditer(clean)] == [s[0] for s in seo.LD.finditer(seo.strip_generated(new))], 'Existing JSON-LD changed')
+          require(len(list(seo.LD.finditer(new))) == len(list(seo.LD.finditer(clean))) + 1, 'Unexpected JSON-LD script')
+          for script in seo.LD.finditer(new):
+              json.loads(script[1])
+          # report.json intentionally has no generated data: reconstruct it from
+          # the proposed visible HTML and its schema, then validate independently.
+          block = BeautifulSoup(seo.BLOCK.search(new)[0], 'html.parser')
+          container = block.select_one('section > div.container')
+          require(container is not None, 'Generated container is missing')
+          definition = container.find('p', recursive=False)
+          require(definition is not None, 'Generated definition is missing')
+          schema = json.loads(generated_scripts[0][1])
+          require(isinstance(schema, dict), 'Generated JSON-LD must be an object')
+          data = {'definition': definition.get_text(),
+                  'points': [p.get_text() for p in container.select('ul.check-list > li')],
+                  'faqs': [{'question': f.select_one('summary').get_text(), 'answer': f.select_one('p').get_text()}
+                           for f in container.select('div.faq-list > details')],
+                  'json_ld': {k: v for k, v in schema.items() if k != '@id'}}
+          seo.validate_generation(data)
+          require(new_bytes == seo.update_source(old, data).encode('utf-8'), 'Generated structure/content differs from validated rendering')
+          route = seo.normalize_path(report['url'])
+          require(seo.source_file(root, route) == root / target, 'Report URL does not map to target')
+          require(sitemap == ('sitemap.xml' if (root / 'sitemap.xml').is_file() else None), 'Report omitted the existing sitemap')
+          expected_changed = {target} if old_bytes != new_bytes else set()
+          validated_bytes = {target: new_bytes}
+          if sitemap:
+              old_map = git('show', f'HEAD:{sitemap}')
+              expected_map = seo.update_sitemap(old_map.decode('utf-8'), route, report['date']).encode('utf-8')
+              require((root / sitemap).read_bytes() == expected_map, 'Sitemap differs from the exact target-only lastmod update')
+              validated_bytes[sitemap] = expected_map
+              if expected_map != old_map:
+                  expected_changed.add(sitemap)
           require(not git('diff', '--cached', '--name-only', '-z'), 'Index was already modified')
           require(not git('ls-files', '--others', '--exclude-standard', '-z'), 'Unexpected untracked files')
           require(not git('diff', '--summary'), 'Mode changes, renames or deletions are not allowed')
           changed = set(git('diff', '--name-only', '-z').decode().strip('\0').split('\0')) - {''}
-          require(target in changed and changed <= allowed, 'Actual diff exceeds the report allowlist')
+          require(target in changed and changed == expected_changed and changed <= allowed, 'Actual diff does not exactly match the independently validated allowlist')
           subprocess.run(['git', 'diff', '--check'], check=True)
           subprocess.run(['git', 'add', '--', *sorted(allowed)], check=True)
           staged = set(git('diff', '--cached', '--name-only', '-z').decode().strip('\0').split('\0')) - {''}
-          require(staged == changed and staged <= allowed, 'Staged diff does not exactly match the approved diff')
+          require(staged == expected_changed and staged <= allowed, 'Staged diff does not exactly match the approved diff')
           require(not git('diff', '--name-only', '-z'), 'Unstaged changes remain')
+          for name in allowed:
+              require(git('show', f':{name}') == validated_bytes[name] == (root / name).read_bytes(), 'Staged bytes differ from validated source')
           subprocess.run(['git', 'diff', '--cached', '--check'], check=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('tree=' + git('write-tree').decode().strip() + '\n')
           PY
 
-      - name: Create a new daily branch and draft PR (never update main or an existing branch)
+      - name: Create a daily PR and optionally merge the verified HEAD without bypassing protections
         if: steps.gate.outputs.run == 'true' && env.DRY_RUN == 'false' && steps.optimizer.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.gate.outputs.branch }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          VALIDATED_TREE: ${{ steps.validated.outputs.tree }}
         run: |
           set -euo pipefail
+          # Defense in depth: even direct execution of this shell cannot publish a dry run.
+          [[ "${DRY_RUN:-true}" == 'false' ]] || { echo 'DRY RUN: no branch, PR or merge.'; exit 0; }
           [[ "$BRANCH" =~ ^auto-seo/[0-9]{8}$ ]]
-          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq '.[] | select(.head.ref | startswith("auto-seo/")) | .number')"
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$VALIDATED_TREE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test "$(git write-tree)" = "$VALIDATED_TREE"
+          test -z "$(git diff --name-only)"
+          test -z "$(git ls-files --others --exclude-standard)"
+          open_auto_prs() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+              --jq '.[] | select(.head.ref | startswith("auto-seo/")) | .number'
+          }
+          existing="$(open_auto_prs)"
           if [[ -n "$existing" ]]; then
             echo '::notice::An auto-seo PR appeared during generation; discard this proposal.'
             exit 0
@@ -204,13 +321,119 @@ jobs:
           git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
               commit -m "chore(seo): propose one-page improvement ${BRANCH#auto-seo/}"
+          head_sha="$(git rev-parse HEAD)"
+          [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD^)" = "$BASE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$VALIDATED_TREE"
+          test -z "$(git status --porcelain --untracked-files=all)"
           gh auth setup-git
           # Empty expected SHA is an atomic create-only lease, NOT permission to
           # overwrite an existing ref. A concurrent branch creation rejects push.
           git push --force-with-lease="refs/heads/$BRANCH:" origin "HEAD:refs/heads/$BRANCH"
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --draft \
-            --title "SEO/AIO 改善案 ${BRANCH#auto-seo/}（レビュー必須）" \
-            --body-file "$RUNNER_TEMP/seo-aio/pr-body.md"
+          # Recheck after push too: never duplicate a PR which appeared meanwhile.
+          existing="$(open_auto_prs)"
+          if [[ -n "$existing" ]]; then
+            echo '::notice::An auto-seo PR appeared before PR creation; leave the new branch untouched and stop.'
+            exit 0
+          fi
+          draft=()
+          if [[ "${AUTO_MERGE_ENABLED:-false}" == 'true' ]]; then
+            mode='AUTO_MERGE_ENABLED=true: 通常PR。検証済みHEADと生成時main SHAを照合し、保護ルールを迂回せずsquash mergeを最大3回試行します。失敗時はPRを残します。'
+          else
+            draft=(--draft)
+            mode='AUTO_MERGE_ENABLED=false（未設定もOFF）: draft PR。自動マージは行いません。レビュー後に手動でマージしてください。'
+          fi
+          # Keep mode text owned by this workflow, not by the generator's prose.
+          MODE="$mode" python - <<'PY'
+          import os, pathlib
+          body = pathlib.Path(os.environ['RUNNER_TEMP']) / 'seo-aio/pr-body.md'
+          text = body.read_text(encoding='utf-8').replace('自動マージは行いません。', '')
+          text = text.replace('**レビュー必須**:', '**確認事項**:')
+          body.write_text(text.rstrip() + '\n\n### ワークフローのマージモード\n' + os.environ['MODE'] + '\n', encoding='utf-8')
+          PY
+          existing="$(open_auto_prs)"
+          if [[ -n "$existing" ]]; then
+            echo '::notice::An auto-seo PR appeared at the final creation gate; leave the branch and stop.'
+            exit 0
+          fi
+          # Snapshot immediately before creation. On drift preserve the proposal
+          # as a PR for review, but fail below and never attempt a merge.
+          before_base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          before_head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha')"
+          precreate_safe=false
+          if [[ "$before_base" == "$BASE_SHA" && "$before_head" == "$head_sha" && "$(git rev-parse HEAD)" == "$head_sha" ]]; then
+            precreate_safe=true
+          fi
+          if ! pr_url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" "${draft[@]}" \
+            --title "SEO/AIO 改善案 ${BRANCH#auto-seo/}" \
+            --body-file "$RUNNER_TEMP/seo-aio/pr-body.md" 2>"$RUNNER_TEMP/seo-aio/create-error")"; then
+            cat "$RUNNER_TEMP/seo-aio/create-error" >&2
+            echo "::error::PR creation failed; branch $BRANCH was not deleted."
+            exit 1
+          fi
+          echo "PR: $pr_url"
+          fail_pr() { echo "::error::$pr_url — $*; PR/branch left for inspection."; exit 1; }
+          pr_number="${pr_url##*/}"
+          [[ "$pr_number" =~ ^[0-9]+$ ]] || fail_pr 'Cannot identify the newly created PR'
+          check_other_prs() {
+            local others number
+            others="$(open_auto_prs)" || fail_pr 'Cannot recheck competing auto-seo PRs'
+            while IFS= read -r number; do
+              [[ -z "$number" || "$number" == "$pr_number" ]] || fail_pr 'Another open auto-seo PR appeared; no merge attempted'
+            done <<< "$others"
+          }
+          check_other_prs
+          [[ "$precreate_safe" == 'true' ]] || fail_pr 'main or HEAD drifted before PR creation; no merge attempted'
+          [[ "${AUTO_MERGE_ENABLED:-false}" == 'true' ]] || exit 0
+          # Allow external Pages/checks to start; no --admin/--auto protection bypass.
+          sleep 5
+          read_pr() {
+            local snapshot
+            snapshot="$(gh pr view "$pr_url" --repo "$GITHUB_REPOSITORY" \
+              --json state,headRefOid,baseRefName,isDraft \
+              --jq '[.state, .headRefOid, .baseRefName, .isDraft] | @tsv')" || fail_pr 'Cannot read PR state'
+            IFS=$'\t' read -r state current_head current_base is_draft <<< "$snapshot"
+            [[ "$current_head" == "$head_sha" && "$current_base" == 'main' ]] || fail_pr 'PR HEAD or base branch changed'
+          }
+          merged_pr() {
+            echo "Merged verified PR: $pr_url"
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" >/dev/null 2>"$RUNNER_TEMP/seo-aio/ref-error"; then
+              echo "::warning::$pr_url merged, but branch $BRANCH remains; no additional merge will be attempted."
+            elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/seo-aio/ref-error"; then
+              echo "::warning::$pr_url merged; branch deletion could not be verified."
+            fi
+            exit 0
+          }
+          for attempt in 1 2 3; do
+            read_pr
+            [[ "$state" != 'MERGED' ]] || merged_pr
+            [[ "$state" == 'OPEN' && "$is_draft" == 'false' ]] || fail_pr 'PR is closed, draft or in an unexpected state'
+            check_other_prs
+            test "$(git rev-parse HEAD)" = "$head_sha" || fail_pr 'Local HEAD changed'
+            remote_head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha')" || fail_pr 'Cannot verify remote HEAD'
+            remote_base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" || fail_pr 'Cannot verify main SHA'
+            [[ "$remote_head" == "$head_sha" && "$remote_base" == "$BASE_SHA" ]] || fail_pr 'HEAD or main SHA drifted; no merge attempted'
+            echo "Merge attempt $attempt/3: $pr_url head=$head_sha base=$BASE_SHA"
+            merge_ok=false
+            if gh pr merge "$pr_url" --squash --delete-branch --match-head-commit "$head_sha" \
+              --repo "$GITHUB_REPOSITORY" >"$RUNNER_TEMP/seo-aio/merge-log" 2>&1; then
+              merge_ok=true
+            fi
+            cat "$RUNNER_TEMP/seo-aio/merge-log"
+            # gh can fail AFTER a successful merge if branch deletion fails.
+            # Always inspect state before retrying, including after exit code 0.
+            read_pr
+            if [[ "$state" == 'MERGED' ]]; then
+              [[ "$merge_ok" == 'true' ]] || echo "::warning::$pr_url is merged despite gh failure (for example branch deletion); do not retry."
+              merged_pr
+            fi
+            [[ "$state" == 'OPEN' && "$is_draft" == 'false' ]] || fail_pr 'PR closed or changed during merge'
+            echo "::warning::$pr_url — merge attempt $attempt failed or did not merge; see gh output above."
+            if [[ "$attempt" == '3' ]]; then
+              fail_pr 'Merge failed after 3 attempts (checks, permissions or conflicts); failure is not suppressed'
+            fi
+            sleep 5
+          done
 
       - name: Remove temporary analysis reports
         if: always()

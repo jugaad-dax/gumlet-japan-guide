@@ -1,6 +1,6 @@
 # SEO・AIO自動改善の設定と運用
 
-この仕組みは `https://site-speedup.com/` のGSCとGA4を読み取り、改善候補を1ページ選び、Geminiによる追記を **レビュー用のdraft PR** として提出します。`main` へ直接pushせず、自動承認・自動マージもしません。順位、AI検索への引用、流入増加を保証するものではありません。
+この仕組みは `https://site-speedup.com/` のGSCとGA4を読み取り、改善候補を1ページ選び、Geminiによる追記をPRとして提出します。**既定はレビュー用のdraft PRで停止**します。Repository Variable `AUTO_MERGE_ENABLED` が明示的に `true` の場合だけ、全検査通過後に通常PRを作成してスカッシュマージします。生成結果を `main` へ直接pushしたり、自動レビュー承認・保護ルールの回避を行ったりしません。順位、AI検索への引用、流入増加を保証するものではありません。
 
 実行入口は `.github/workflows/seo-aio-auto-improve.yml`、本体は `scripts/seo_aio_optimizer.py`、依存関係は `scripts/requirements.txt` です。Python 3.12とNode.js 20を使用します。設定ファイルの存在と、実データを使った本番実行の成功は別です。Secret、Google側の権限、Cloudflare連携が揃っているかは、初回の手動dry-runで確認してください。
 
@@ -69,13 +69,19 @@ GSCのHTTP 400は、まず `GSC_SITE_URL` の形式とGSC管理画面の登録�
 
 ## GitHubの権限とレビュー
 
-**Settings → Actions → General → Workflow permissions** の **Allow GitHub Actions to create and approve pull requests** を有効にします。この許可は今回設定済みです。ただし、このworkflowはPRの作成にだけ使い、承認処理は実装していません。組織・Enterpriseポリシーで禁止される場合は上位設定も確認してください。[4]
+**Settings → Actions → General → Workflow permissions** の **Allow GitHub Actions to create and approve pull requests** を有効にします。この許可は設定済みですが、レビュー承認処理は実装していません。組織・Enterpriseポリシーで禁止される場合は上位設定も確認してください。[4]
 
 リポジトリ既定のWorkflow permissionsは読み取り専用のままで構いません。workflow最上位は `permissions: {}` とし、生成jobだけに `contents: write` と `pull-requests: write` を明示しています。purge jobは `contents: read`、`pull-requests: read`、`deployments: read` だけです。
 
-生成PRは `base: main` のdraftです。人がデータ、表示、根拠と差分を確認し、Ready for reviewに切り替えてからレビュー・マージします。draftだけでは承認必須を強制する保護設定の代替にはなりません。`main` のbranch protection/rulesetでpull request経由と承認を必須にし、botをbypass対象にしないでください。
+### 自動マージの切替と安全停止
 
-GitHubの `GITHUB_TOKEN` が発生させるイベントには再帰実行の制約があります。自動作成PRのCIが承認待ちになる場合は、人が承認して起動し、必要チェックの完了を確認してください。マージも人が行います。PATを追加して無承認実行や自動マージに切り替える設定は含めていません。[5]
+**Settings → Secrets and variables → Actions → Variables → Repository variables** で `AUTO_MERGE_ENABLED` を設定します。値が `true` の場合だけONです。`false`、未設定、その他の値はすべてOFFです。定期・手動の両方に適用し、`dry_run=true` はどの値でもPR作成・マージを行いません。導入時はOFFのまま検証します。外部連携でVariables APIが403になる場合、その連携から値を保存できないため、管理者が画面で `false` を登録してください。未設定でも安全側のOFFです。
+
+OFFなら従来どおり `base: main` のdraftを作成し、人が根拠・表示・差分を確認してからReady for reviewへ切り替え、マージします。ONなら生成前と生成後の全Pythonテスト、計算機テスト、静的ビルド、既存リンク保護、マーカー外本文・既存JSON-LD・sitemap対象外の完全保持検査を通過した場合に限り、通常PRを作成します。
+
+マージ前は短い待機を挟み最大3回まで `gh pr merge --squash --delete-branch` を試みます。検証済みhead SHAの一致とmainの変更がないことを再確認し、権限不足・競合・保護ルール・head差し替え・main更新時はPRを残して停止します。`--admin` や強制マージは使用しません。マージ失敗後の次回実行も、openな `auto-seo/` PRがある限り新しいPRを作りません。既存PRを自動再検証・再マージする運用にはしていません。
+
+GitHubの `GITHUB_TOKEN` が発生させるpush・PR closedイベントは、原則として別Actionsを起動しません。本サイトは別のデプロイActionsではなく、外部のCloudflare Workers & Pages AppによるGit連携が `main` の更新を検知して公開する構成です。Actions botがpushしたPRブランチでもPagesチェックが起動済みであることを確認しています。自動PRの別CIが承認待ちになる場合や、branch protectionの承認必須設定によりマージできない場合はPRを残します。PATの追加や保護設定の緩和は行いません。[5] [6]
 
 ## ローカル確認とdry-run
 
@@ -133,6 +139,10 @@ GSCは匿名化クエリ、APIの集計・返却制限で全検索を返すと�
 
 追記は結論ファーストの日本語定義文40〜60文字、要点3〜5件、追加FAQ3〜5問と表示FAQに対応するFAQPage JSON-LDです。本文を根拠に生成し、価格・機能・効果等の新規事実を自動で保証しません。生成JSONの形式、文字数、FAQ数、表示とJSON-LDの一致等を検査し、不正な生成結果は反映しません。FAQリッチリザルトやAI引用への掲載を保証しません。
 
+生成プロンプトは既存本文・公式事実と矛盾する数値・単位・課金周期・適用条件を禁止します。「全プラン」「すべてのプランで」などの一般化を流用せず、料金・容量・DRM・動的ウォーターマークに触れる定義文・要点・FAQ回答には対象プラン名を明記させます。Free・Enterprise等の例外をCreator・Growth・Businessの条件へ混同しません。対象条件が不明な場合は断定を避けます。
+
+独立した検証ルールでも、全プラン等の一般化や、金額・GB/TB・DRM・動的透かしの記述に対象プラン名がない出力を拒否します。固定分類 `UNSCOPED_GENERALIZATION` / `MISSING_PLAN_SCOPE` で修復1回までを許し、再度不合格ならソースを変更せず停止します。この保守的な文字列検査は全事実の正確性を証明するものではなく、公式料金改定・プラン追加への追従は引き続き必要です。API接続・再試行・フォールバックの仕様は変更していません。
+
 Googleは2023年からFAQリッチリザルトを主に信頼性の高い政府・医療サイトへ限定し、一般の商用サイトでは通常表示されないとしていました。さらに2026年5月7日からFAQリッチリザルト自体をGoogle検索に表示しないと公式変更履歴で告知しています。したがって本サイトでFAQPageを追加する目的は表示FAQとの機械可読な整合性であり、GoogleのFAQ拡張表示の獲得ではありません。AI検索の引用も保証しません。仕様確認日: 2026年12月1日。[11] [12]
 
 HTMLの本文は `AI-SEO-AUTO-START` / `AI-SEO-AUTO-END`、headの構造化データは `AI-SEO-AUTO-SCHEMA-START` / `AI-SEO-AUTO-SCHEMA-END` の2領域のみ追加・置換します。既存本文、既存JSON-LD、CSS、CTA、アフィリエイト、動画タグを保持します。sitemapは対象URLの `lastmod` だけを更新します。本文やFAQの重複、事実性、実表示は必ずレビューしてください。
@@ -172,7 +182,7 @@ Cloudflare APIのHTTP成功と `success: true` はリクエスト受理を意味
 
 ## 初回実行と通常レビュー
 
-初回は手動 `dry_run=true` で、実API認証、対象選定、生成結果、ビルドが成功し、ソース差分やPRが作成されないことを確認します。これはAPI課金とデータ送信を伴います。次に `dry_run=false` で1ページのdraft PRが作成されることを確認します。GitHub Actionsの設定だけでなく、出力データがpublic公開可能かを先に判断してください。
+初回は自動マージOFFのまま手動 `dry_run=true` で、実API認証、対象選定、生成結果、ビルドが成功し、ソース差分やPRが作成されないことを確認します。これはAPI課金とデータ送信を伴います。次に `dry_run=false` で1ページのdraft PRが作成されることを確認します。出力データがpublic公開可能であり、根拠と条件の検査が運用に適していることを判断してから、必要な場合だけ `AUTO_MERGE_ENABLED=true` へ切り替えます。
 
 PRレビューでは対象URLとソースの対応、集計期間とスコア、既存本文・既存構造化データの保持、追加FAQの重複と価格・機能の根拠、スマートフォンでの表示、sitemapの対象lastmodを確認します。必要な修正は人が行い、通常のレビューを経てマージします。マージ後にPagesの本番deployを確認し、purgeを有効にした場合は成功または安全スキップの理由をActionsログで確認します。
 
