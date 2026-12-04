@@ -125,6 +125,82 @@ def outside_markers_bytes(value):
     return value
 
 
+def html_update_cases(original, data):
+    """Exercise insertion, replacement of different content, and live markers."""
+    clean = seo.strip_generated(original)
+    previous = deepcopy(data)
+    previous["points"][0] = "前回の自動生成内容を新しい要点に置き換える"
+    previous["faqs"][0]["question"] = "前回の自動テスト専用の確認事項は何ですか？"
+    previous["json_ld"]["mainEntity"][0]["name"] = previous["faqs"][0]["question"]
+    marked = seo.update_source(clean, seo.validate_generation(previous))
+    # Keep the repository's actual generated text/marker positions covered too.
+    return (("without_generated", clean), ("with_generated", marked),
+            ("repository_state", original))
+
+
+def assert_html_update(test, original, updated, data):
+    """Assert byte protection independently, plus rendered/schema consistency."""
+    from bs4 import BeautifulSoup
+
+    clean = seo.strip_generated(original)
+    original_outside = outside_markers_bytes(original.encode("utf-8"))
+    test.assertEqual(original_outside, clean.encode("utf-8"))
+    test.assertEqual(outside_markers_bytes(updated.encode("utf-8")), original_outside)
+    test.assertEqual(seo.strip_generated(updated).encode("utf-8"),
+                     seo.strip_generated(original).encode("utf-8"))
+    for marker in (seo.START, seo.END, seo.SCHEMA_START, seo.SCHEMA_END):
+        test.assertEqual(updated.count(marker), 1)
+    test.assertEqual(len(seo.BLOCK.findall(updated)), 1)
+    test.assertEqual(len(seo.SCHEMA_BLOCK.findall(updated)), 1)
+    test.assertEqual(seo.update_source(updated, data), updated)
+
+    old_scripts = list(seo.LD.finditer(clean))
+    for script in old_scripts:
+        test.assertIn(script[0], updated)
+    scripts = list(seo.LD.finditer(updated))
+    test.assertEqual(len(scripts), len(old_scripts) + 1)
+    for script in scripts:
+        json.loads(script[1])
+    for pattern in (r"<a\b[^>]*>[\s\S]*?</a\s*>",
+                    r"<iframe\b[\s\S]*?</iframe\s*>"):
+        fragments = re.findall(pattern, clean, flags=re.I)
+        test.assertEqual(re.findall(pattern, updated, flags=re.I), fragments)
+
+    schema_scripts = list(seo.LD.finditer(seo.SCHEMA_BLOCK.search(updated)[0]))
+    test.assertEqual(len(schema_scripts), 1)
+    generated_ld = json.loads(schema_scripts[0][1])
+    test.assertEqual({key: value for key, value in generated_ld.items() if key != "@id"},
+                     data["json_ld"])
+    test.assertEqual(len(generated_ld["mainEntity"]), 3)
+
+    soup = BeautifulSoup(updated, "html.parser")
+    for tag in ("html", "head", "body", "main"):
+        # Count raw tags too: parser repair must not hide duplicate structure.
+        test.assertEqual(len(re.findall(rf"<{tag}\b[^>]*>", updated, flags=re.I)), 1)
+        test.assertEqual(len(re.findall(rf"</{tag}\s*>", updated, flags=re.I)), 1)
+        test.assertEqual(len(soup.find_all(tag)), 1)
+    test.assertIs(soup.head.parent, soup.html)
+    test.assertIs(soup.body.parent, soup.html)
+    test.assertIs(soup.main.find_parent("body"), soup.body)
+    titles = soup.select("h2.seo-aio-auto-title")
+    test.assertEqual(len(titles), 1)
+    section = titles[0].find_parent("section")
+    test.assertIsNotNone(section)
+    test.assertIs(section.find_parent("main"), soup.main)
+    block = BeautifulSoup(seo.BLOCK.search(updated)[0], "html.parser")
+    test.assertEqual(len(block.find_all("section")), 1)
+    test.assertEqual(str(section), str(block.section))
+    test.assertEqual(section.select_one(".container > p").get_text(), data["definition"])
+    test.assertEqual([item.get_text() for item in section.select("ul.check-list > li")],
+                     data["points"])
+    visible_faqs = [{"question": item.summary.get_text(), "answer": item.p.get_text()}
+                    for item in section.select(".faq-list > details")]
+    test.assertEqual(visible_faqs, data["faqs"])
+    test.assertEqual(visible_faqs, [
+        {"question": item["name"], "answer": item["acceptedAnswer"]["text"]}
+        for item in generated_ld["mainEntity"]])
+
+
 class OfflineTestCase(unittest.TestCase):
     def setUp(self):
         # A mistaken unmocked SDK/request must fail rather than contact a host.
@@ -549,28 +625,23 @@ class ActualThirteenPageTests(OfflineTestCase):
         seen_links = 0
         for route, relative in ACTUAL_ROUTES.items():
             with self.subTest(route=route):
-                original_bytes = (REPO_ROOT / relative).read_bytes()
-                original = original_bytes.decode("utf-8")
-                updated = seo.update_source(original, data)
-                self.assertEqual(outside_markers_bytes(updated.encode("utf-8")), original_bytes)
-                self.assertEqual(seo.update_source(updated, data), updated)
-                for old_schema in seo.LD.finditer(original):
-                    self.assertIn(old_schema[0], updated)
-                old_links = re.findall(r"<a\b[^>]*>[\s\S]*?</a\s*>", original, flags=re.I)
-                old_iframes = re.findall(r"<iframe\b[\s\S]*?</iframe\s*>", original, flags=re.I)
+                original = (REPO_ROOT / relative).read_bytes().decode("utf-8")
+                clean = seo.strip_generated(original)
+                old_links = re.findall(r"<a\b[^>]*>[\s\S]*?</a\s*>", clean, flags=re.I)
+                old_iframes = re.findall(r"<iframe\b[\s\S]*?</iframe\s*>", clean, flags=re.I)
                 seen_links += len(old_links)
                 seen_iframes += len(old_iframes)
-                for old_fragment in old_links + old_iframes:
-                    self.assertIn(old_fragment, updated)
-                scripts = list(seo.LD.finditer(updated))
-                self.assertEqual(len(scripts), len(list(seo.LD.finditer(original))) + 1)
-                for script in scripts:
-                    json.loads(script[1])
-                schema_match = seo.SCHEMA_BLOCK.search(updated)
-                generated_ld = json.loads(seo.LD.search(schema_match[0])[1])
-                self.assertEqual(generated_ld["mainEntity"], data["json_ld"]["mainEntity"])
-                self.assertEqual(generated_ld["@type"], "FAQPage")
-                self.assertEqual(len(generated_ld["mainEntity"]), 3)
+                for state, source in html_update_cases(original, data):
+                    with self.subTest(state=state):
+                        if state != "repository_state":
+                            for marker in (seo.START, seo.END, seo.SCHEMA_START, seo.SCHEMA_END):
+                                self.assertEqual(source.count(marker), int(state == "with_generated"))
+                        updated = seo.update_source(source, data)
+                        if state == "with_generated":
+                            self.assertNotEqual(updated, source)
+                            self.assertNotEqual(seo.BLOCK.search(updated)[0], seo.BLOCK.search(source)[0])
+                            self.assertNotEqual(seo.SCHEMA_BLOCK.search(updated)[0], seo.SCHEMA_BLOCK.search(source)[0])
+                        assert_html_update(self, source, updated, data)
         self.assertGreater(seen_links, 100)
         self.assertGreater(seen_iframes, 0)
 
@@ -704,7 +775,8 @@ class RunIntegrationTests(OfflineTestCase):
         self.assertEqual(report["target_file"], "guide/embed/index.html")
         self.assertEqual(report["sitemap_file"], "sitemap.xml")
         self.assertEqual(report["date"], "2026-12-01")
-        self.assertEqual(outside_markers_bytes(after["guide/embed/index.html"]), before["guide/embed/index.html"])
+        assert_html_update(self, before["guide/embed/index.html"].decode("utf-8"),
+                           after["guide/embed/index.html"].decode("utf-8"), generated_fixture())
         self.assertEqual(after["sitemap.xml"].decode(), seo.update_sitemap(before["sitemap.xml"].decode(), "/guide/embed", "2026-12-01"))
         body = (self.report / "pr-body.md").read_text(encoding="utf-8")
         self.assertIn("合成テスト検索語", body)
