@@ -56,7 +56,7 @@ class GenerationScopeTests(GeminiOfflineTestCase):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini() as sdk:
             seo.generate("合成本文", [])
             prompt = sdk.client.models.generate_content.call_args.kwargs["config"].system_instruction
-            for requirement in ("公式事実に矛盾", "一般化は禁止", "対象プランの正式名", "FreeやEnterpriseへ拡張しない"):
+            for requirement in ("公式事実に矛盾", "一般化は禁止", "対象プランの英字正式名", "FreeやEnterpriseへ拡張しない"):
                 self.assertIn(requirement, prompt)
         self.assert_private_values_hidden()
 
@@ -70,6 +70,19 @@ class GenerationScopeTests(GeminiOfflineTestCase):
             self.assertIn("検証分類=UNSCOPED_GENERALIZATION", prompt)
             self.assertIn("対象プラン名を明記", prompt)
             self.assertEqual(sdk.client.models.generate_content.call_count, 2)
+        self.assert_private_values_hidden()
+
+    def test_missing_scope_points_to_the_exact_answer_without_echoing_output(self):
+        bad = generated_fixture()
+        bad["faqs"][1]["answer"] = "DRMは月額99ドルの追加料金です。" + RAW_BODY
+        bad["json_ld"] = seo.faq_schema(bad["faqs"])
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
+                [response(bad), response()]) as sdk:
+            self.assertEqual(seo.generate("合成本文", []), generated_fixture())
+            prompt = sdk.client.models.generate_content.call_args.kwargs["config"].system_instruction
+            self.assertIn("失敗項目=faqs[1].answer", prompt)
+            self.assertIn("field=faqs[1].answer", self.stdout.getvalue())
+            self.assertNotIn(RAW_BODY, prompt)
         self.assert_private_values_hidden()
 
     def test_missing_scope_fails_closed_after_repair_without_raw_content(self):
