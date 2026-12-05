@@ -64,6 +64,14 @@ jobs:
           fi
           branch="auto-seo/$(TZ=Asia/Tokyo date +%Y%m%d)"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          # A read-only dry-run never stages, pushes, creates or merges a PR.
+          # Keep existing PRs/branches intact while allowing real API validation.
+          if [[ "${DRY_RUN:-false}" == 'true' ]]; then
+            test -z "$(git status --porcelain --untracked-files=all)"
+            echo '::notice::Read-only dry-run: existing PRs and daily branches remain untouched; API validation is allowed.'
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Inspect all open PRs, not only the first result page or base=main.
           existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
             --jq '.[] | select(.head.ref | startswith("auto-seo/")) | .number')"

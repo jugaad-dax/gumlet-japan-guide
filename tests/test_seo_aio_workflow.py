@@ -517,13 +517,15 @@ class PublishBoundaryTests(WorkflowHarness):
 
 
 class GateBoundaryTests(WorkflowHarness):
-    def test_dry_run_logs_default_off_and_gate_still_stops_existing_pr(self):
+    def test_dry_run_logs_default_off_and_allows_read_only_analysis_with_existing_pr(self):
         self.env["DRY_RUN"] = "true"
         result = self.run_shell(GATE, existing_pr=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("AUTO_MERGE_ENABLED=false: draft PR", result.stdout)
         self.assertIn("DRY_RUN=true", result.stdout)
-        self.assertNotIn("run=true", self.output.read_text())
+        self.assertIn("run=true", self.output.read_text())
+        self.assertIn("Read-only dry-run", result.stdout)
+        self.assertFalse(self.calls("gh"))
         self.assert_no_publish()
 
     def test_dry_run_true_mode_logs_on_but_never_publishes(self):
@@ -535,11 +537,31 @@ class GateBoundaryTests(WorkflowHarness):
         self.assertIn("run=true", self.output.read_text())
         self.assert_no_publish()
 
-    def test_daily_branch_gate_applies_even_to_dry_run(self):
+    def test_daily_branch_does_not_block_read_only_dry_run(self):
         self.env["DRY_RUN"] = "true"
         result = self.run_shell(GATE, branch_exists=True)
         self.assertEqual(result.returncode, 0)
+        self.assertIn("run=true", self.output.read_text())
+        self.assertFalse(self.calls("gh"))
+        self.assert_no_publish()
+
+    def test_non_dry_run_still_stops_existing_pr_or_daily_branch(self):
+        for option in ("existing_pr", "branch_exists"):
+            with self.subTest(option=option):
+                self.state.update(calls=[], existing_pr=False, branch_exists=False)
+                self.output.write_text("")
+                result = self.run_shell(GATE, **{option: True})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("run=true", self.output.read_text())
+                self.assert_no_publish()
+
+    def test_dry_run_rejects_preexisting_source_changes(self):
+        self.env["DRY_RUN"] = "true"
+        result = self.run_shell(GATE, dirty=" M index.html\n")
+        self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("run=true", self.output.read_text())
+        self.assertFalse(self.calls("gh"))
+        self.assert_no_publish()
 
     def test_gate_ref_403_fails_closed(self):
         result = self.run_shell(GATE, ref_forbidden=True)
