@@ -115,6 +115,8 @@
       setText('cloudflareTotal', `${usd.format(estimate.cloudflare.totalMonthlyUSD)} / 月`);
       setText('cloudflareBreakdown', `保存 ${usd.format(estimate.cloudflare.storageMonthlyUSD)}（1,000分ブロック × ${estimate.cloudflare.storageBlocks}）＋ 配信 ${usd.format(estimate.cloudflare.deliveryMonthlyUSD)}（約${integer.format(estimate.cloudflare.deliveryMinutes)}分 / ${integer.format(estimate.cloudflare.deliveryHours)}時間）`);
       setText('vimeoBenchmark', `${estimate.vimeo.indicativePlan} ${usd.format(estimate.vimeo.benchmarkMonthlyUSD)} / 月相当（年払い目安）`);
+      setText('vimeoStudioBenchmark', `Studio ${usd.format(estimate.vimeo.studioMonthlyUSD)} / 月相当（10席込み・年${usd.format(estimate.vimeo.studioAnnualUSD)}）`);
+      setText('vimeoStudioDifference', `Studio基本料との差（Studio−Gumlet）：${usd.format(estimate.vimeo.studioAnnualDifferenceUSD)} / 年（約${integer.format(estimate.vimeo.studioAnnualDifferenceJPY)}円・機能非同等）`);
       if (ctaText) ctaText.textContent = `${estimate.plan}${estimate.drmMonthlyUSD ? '＋DRM' : ''}で無料体験する（${referral ? '20%OFFは適用確認' : '契約条件を確認'}）`;
     };
 

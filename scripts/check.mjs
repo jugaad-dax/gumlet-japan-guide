@@ -68,8 +68,14 @@ for (const { file, url, type } of routes) {
   const page = text(file);
   assert(existsSync(path.join(root, file)), file);
   assert(page.includes(`<link rel="canonical" href="${url}">`), `${file}: canonical`);
-  const modifiedDate = ['index.html', 'guide/index.html'].includes(file) || file.startsWith('articles/') ? releaseDate : releaseDate;
-  assert(page.includes(modifiedDate), `${file}: modified date`);
+  const sitemapEntry = [...sitemap.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>([^<]+)<\/lastmod>/g)].find(match => match[1] === url);
+  assert(sitemapEntry, `${file}: sitemap date present`);
+  const modifiedDates = [...page.matchAll(/"dateModified"\s*:\s*"(\d{4}-\d{2}-\d{2})"/g)].map(match => match[1]);
+  assert(modifiedDates.length > 0, `${file}: structured modified date present`);
+  for (const modifiedDate of modifiedDates) {
+    assert.equal(new Date(`${modifiedDate}T00:00:00Z`).toISOString().slice(0, 10), modifiedDate, `${file}: valid modified date`);
+    assert(modifiedDate >= releaseDate && modifiedDate <= sitemapEntry[2], `${file}: structured date within publication and sitemap bounds`);
+  }
   assert(page.startsWith('<!DOCTYPE html>'), `${file}: doctype`);
   assert(page.includes(`<head>\n${cspMeta}\n${gaSnippet}`), `${file}: CSP and GA placement`);
   assert.equal((page.match(/<meta http-equiv="Content-Security-Policy"/g) || []).length, 1, `${file}: CSP meta count`);
@@ -120,7 +126,8 @@ for (const modified of sitemapDates) {
 }
 for (const bot of ['Googlebot', 'Google-Extended', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot']) assert(robots.includes(`User-agent: ${bot}\nAllow: /`), bot);
 assert(robots.includes('Sitemap: https://site-speedup.com/sitemap.xml'));
-for (const directive of ['Cache-Control: public, max-age=0, must-revalidate', 'https://analytics.google.com', 'https://static.cloudflareinsights.com', 'Last-Modified: Sat, 28 Nov 2026 00:00:00 GMT']) assert(headers.includes(directive), directive);
+for (const directive of ['Cache-Control: public, max-age=0, must-revalidate', 'https://analytics.google.com', 'https://static.cloudflareinsights.com', '/sitemap.xml\n  Content-Type: application/xml; charset=utf-8']) assert(headers.includes(directive), directive);
+assert(!/^\s*Last-Modified:/m.test(headers), 'let Cloudflare derive Last-Modified instead of serving a stale date for every URL');
 for (const asset of ['index.html', 'styles.css', 'script.js', '_headers', '_redirects', 'llms.txt', 'robots.txt', 'sitemap.xml', ...routes.slice(1).map(route => route.file)]) assert(existsSync(path.join(root, asset)), asset);
 const overage = text('articles/vimeo-bandwidth-overage-guide.html');
 assert.equal((overage.match(/<h1>/g) || []).length, 1);

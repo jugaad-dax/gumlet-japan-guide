@@ -34,8 +34,9 @@
               <option value="custom_player">独自プレイヤー／CRM連携</option>
               <option value="watermark">動的ウォーターマーク</option>
               <option value="drm">DRMを追加（月額$99）</option>
+              <option value="watermark_drm">動的ウォーターマーク＋DRM（月額$99追加）</option>
             </select>
-            <p id="calculator-security-help" class="calculator-help">追加条件は1つ選択。独自プレイヤー／CRMではGrowth以上を保守的な比較候補とします。DRMのみなら保存1,000分以内はCreator＋DRMで試算します。複数条件の併用は契約前に確認してください。</p>
+            <p id="calculator-security-help" class="calculator-help">独自プレイヤー／CRMはGrowth以上を保守的な候補とします。DRMのみ・保存1,000分以内ならCreator＋DRM。動的透かし＋DRMはBusinessで試算します。その他の併用条件は契約前に確認してください。</p>
             <p id="calculator-security-error" class="calculator-error" data-calc-error="security" hidden></p>
           </div>
           <fieldset class="calculator-billing" data-calculator-billing aria-describedby="calculator-billing-help calculator-billing-error">
@@ -78,7 +79,10 @@
             <div class="calculator-benchmark">
               <h5>Vimeo（年払いの料金ベンチマーク）</h5>
               <strong data-calc-output="vimeoBenchmark">Core $24.50 / 月相当（年払い目安）</strong>
-              <p>年払い月額相当の目安：Creator $9 / Core $24.50 / Professional $71。保存1,000分以内はCore、超える場合はProfessionalを参考表示する便宜的なルールです。保存・配信・保護の要件を満たすと保証するプラン選定ではありません。</p>
+              <p>個人向け年払い月額換算：Creator $9 / Core $24.50 / Professional $71。従来の保存量ベースの表示は個人向け基本料の参考値で、要件充足の選定ではありません。事業利用判定の対象となるStudioは下に別表示します。</p>
+              <strong data-calc-output="vimeoStudioBenchmark">Studio $400.00 / 月相当（10席込み・年$4,800）</strong>
+              <p data-calc-output="vimeoStudioDifference">Studio基本料との参考年額差：$4,742.40（約711,360円）</p>
+              <p>差額は入力条件のGumlet参考総額とStudio標準基本料を比較。機能・席数・利用枠は同等ではなく、税・実装・超過・実勢為替を除きます。移行対象と更新額はVimeoの通知で確認してください。</p>
             </div>
           </div>
           <p class="calculator-comparison-note">この試算は自動的な最安保証ではありません。画質・ビットレート・実際の視聴量・必要な保護機能・契約条件を揃えて比較してください。</p>
@@ -93,12 +97,12 @@
     <details class="calculator-assumptions">
       <summary>試算の前提条件・注意事項を確認</summary>
       <div>
-        <p>料金確認日：2026年11月5日。公開資料で20%OFFの対象・期間・年払い併用を確約できないため、本診断では指定された紹介割引率を仮定し、決済前の確認を必須とします。</p><p>年払い月額相当の基本料：Creator $6、Growth $19、Business $99。紹介経由の20%割引は基本料だけを対象に仮定し、DRM・保存超過・配信超過には適用しません。基本料は適用後の月額相当 × 12を年払いで一括前払いします。</p>
+        <p>料金確認日：2026年12月8日。公開資料で20%OFFの対象・期間・年払い併用を確約できないため、本診断では指定された紹介割引率を仮定し、決済前の確認を必須とします。</p><p>年払い月額相当の基本料：Creator $6、Growth $19、Business $99。紹介経由の20%割引は基本料だけを対象に仮定し、DRM・保存超過・配信超過には適用しません。基本料は適用後の月額相当 × 12を年払いで一括前払いします。</p>
         <p>CreatorのHLS／DASH対応は現行料金表に記載がありますが、公式DocsのVideo FAQsにはCreatorのHLS／MP4直接URLは不可という説明もあります。公開資料間で条件が異なるため、独自プレイヤーはGrowth以上を保守的な比較候補とし、URL提供条件を契約前に公式へ確認してください。CRM連携・期限付き署名URLはGrowth以上です。帯域超過が多い場合は上位プランの総費用も比較してください。</p><p>保存枠はCreator 1,000分、Growth 3,000分、Business 15,000分。動的ウォーターマークまたは保存3,000分超でBusiness、カスタムプレーヤーまたは保存1,000分超でGrowth、それ以外はCreator。DRMのみでは上位プランを必須にしません。</p>
-        <p>月間配信枠は全プラン3,000GB。超過1GBあたりCreator $0.15、Growth $0.10、Business $0.06。Businessの保存15,000分を超える分のみ、$3 / 1,000分を比例計算した参考値です（1分あたり$0.003）。実際の請求単位・端数処理・適用条件は確認が必要で、この比例計算を実請求方式として保証しません。</p>
-        <p>DRMは月額$99を追加し、DRM視聴100,000回 / 月を含む仮定です。その枠を超えたDRM視聴費用は本試算の対象外。DRMは紹介割引対象外です。</p>
+        <p>本試算のCreator・Growth・Businessは各3,000GB/月。Freeは100GB、Enterpriseは個別条件で本診断の対象外です。超過1GBあたりCreator $0.15、Growth $0.10、Business $0.06。Businessの保存15,000分を超える分のみ、$3 / 1,000分を比例計算した参考値です（1分あたり$0.003）。実際の請求単位・端数処理・適用条件は確認が必要で、この比例計算を実請求方式として保証しません。</p>
+        <p>Creator・Growth・BusinessのDRMは月額$99追加、月100,000視聴を含み、超過は1,000視聴あたり$1です。DRM視聴超過は本診断で未算定、紹介割引も適用しません。EnterpriseはDRM料金込み・個別条件で診断対象外。動的透かしはBusiness以上で、録画・流出の完全防止は保証しません。</p>
         <p>Cloudflare Streamは保存1,000分単位の購入ブロックを切り上げ、1ブロック$5で計算。配信は1,000分あたり$1。配信分数＝GB × 10億bytes × 8 ÷（200万bits/秒 × 60）。900GBでは60,000分＝1,000時間です。通常エンコードは無料ですが、DRMやGumletの機能と同等とみなした比較ではありません。</p>
-        <p>Vimeoの参考基本料は年払い月額相当でCreator $9、Core $24.50、Professional $71。要件充足・実際の請求額・超過費用を算定するものではなく、同等仕様の見積もりではありません。</p>
+        <p>Vimeo個人向けの参考基本料は年払い月額相当Creator $9、Core $24.50、Professional $71。Studioは年契約のみ・10席込み$400/月相当、年$4,800。事業利用判定の対象・個人扱いの例外・Enterprise要件は公式通知で確認。同等仕様の見積もりや請求額の保証ではありません。</p>
         <p>年間参考総額は利用量を毎月一定と仮定した月額相当 × 12。税金・実勢為替・決済手数料・個別契約条件は含みません。円換算は仮の固定レート1USD＝150円を使用し、価格や割引の将来継続、実際の適用、最安を保証しません。</p>
         <p>計算はブラウザー内で行い、保存量・配信量を送信・保存しません。ページでアクセス解析が利用可能な場合、操作後に一度だけプラン名・年払い条件・保護条件を計測します。氏名・メールなどの個人情報や入力した保存量・配信量は送信しません。</p>
       </div>
@@ -106,7 +110,7 @@
     <ul class="cro-sources"><li><a href="https://developers.cloudflare.com/stream/pricing/" target="_blank" rel="noopener noreferrer">Cloudflare Stream公式料金</a></li><li><a href="https://vimeo.com/upgrade-plan" target="_blank" rel="noopener noreferrer">Vimeo公式料金</a></li></ul><p class="calculator-pricing-link"><a class="inline-link" href="/pricing">料金プランと条件を詳しく確認</a></p>
     <noscript>
       <div class="calculator-noscript"><p>上の内訳は初期条件の静的参考値です。入力操作はJavaScriptが有効な場合にのみ利用できます。</p>
-        <p>JavaScriptが無効のため自動試算はできません。年払い通常料金の月額相当はCreator $6（保存1,000分）、Growth $19（3,000分）、Business $99（15,000分）。全プラン月間配信3,000GBを含みます。</p>
+        <p>JavaScriptが無効のため自動試算はできません。年払い通常料金の月額相当はCreator $6（保存1,000分）、Growth $19（3,000分）、Business $99（15,000分）。Creator・Growth・Businessは各3,000GB/月。Freeは100GB、Enterpriseは個別条件です。</p>
         <p>紹介20%割引は基本料のみの仮定です。DRMは別途月額$99。配信超過は1GBあたり$0.15 / $0.10 / $0.06、Business保存超過は$3 / 1,000分の比例参考値です。税別・実際の請求条件は確認が必要です。<a href="/pricing">料金ページでプラン・条件を確認してください。</a></p>
       </div>
     </noscript>

@@ -19,7 +19,7 @@
       Growth: { annualMonthlyUSD: 19, storageMinutes: 3000, bandwidthGB: 3000, bandwidthOverageUSDPerGB: 0.10 },
       Business: { annualMonthlyUSD: 99, storageMinutes: 15000, bandwidthGB: 3000, bandwidthOverageUSDPerGB: 0.06 },
     },
-    security: ['standard', 'custom_player', 'watermark', 'drm'],
+    security: ['standard', 'custom_player', 'watermark', 'drm', 'watermark_drm'],
     billingCycles: ['annual_referral', 'annual_list'],
     referralDiscountRate: 0.20,
     businessStorageUSDPer1000Minutes: 3,
@@ -33,7 +33,7 @@
       assumedBitsPerSecond: 2000000,
       bytesPerDecimalGB: 1000000000,
     },
-    vimeo: { Creator: 9, Core: 24.50, Professional: 71 },
+    vimeo: { Creator: 9, Core: 24.50, Professional: 71, Studio: 400 },
     affiliateURL: 'https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593',
   });
 
@@ -69,7 +69,7 @@
   };
 
   const choosePlan = ({ storageMinutes, security }) => {
-    if (security === 'watermark' || storageMinutes > 3000) return 'Business';
+    if (security === 'watermark' || security === 'watermark_drm' || storageMinutes > 3000) return 'Business';
     if (security === 'custom_player' || storageMinutes > 1000) return 'Growth';
     return 'Creator';
   };
@@ -81,13 +81,13 @@
 
   const reasonForPlan = (input, plan) => {
     const reasons = [];
-    if (input.security === 'watermark') reasons.push('動的ウォーターマークの条件によりBusinessを選択');
+    if (['watermark', 'watermark_drm'].includes(input.security)) reasons.push('動的ウォーターマークの条件によりBusinessを選択');
     else if (input.security === 'custom_player') reasons.push(`独自プレイヤー／CRMではGrowth以上を保守的な比較候補に（今回の保存量では${plan}）`);
     if (input.storageMinutes > 3000) reasons.push('保存動画が3,000分を超えるためBusinessを選択');
     else if (input.storageMinutes > 1000) reasons.push('保存動画が1,000分を超え、3,000分以内');
     else reasons.push('保存動画がCreatorの1,000分枠以内');
     if (input.security === 'standard' && plan === 'Creator') reasons.push('標準保護の条件ではCreatorを選択');
-    if (input.security === 'drm') reasons.push(`DRMは${plan}に月額$99を追加（DRMだけでは上位プランへ変更しない）`);
+    if (['drm', 'watermark_drm'].includes(input.security)) reasons.push(`DRMは${plan}に月額$99を追加（DRMだけでは上位プランへ変更しない）`);
     if (input.storageMinutes > 15000) reasons.push('Businessの15,000分を超える保存量は比例計算の参考超過費用を加算');
     return `${reasons.join('。')}。`;
   };
@@ -125,7 +125,7 @@
     const storageOverageMinutes = plan === 'Business' ? Math.max(0, value.storageMinutes - config.storageMinutes) : 0;
     // Proportional reference only, NOT a claim about invoice block sizes or rounding.
     const storageOverageMonthlyUSD = storageOverageMinutes / 1000 * data.businessStorageUSDPer1000Minutes;
-    const drmMonthlyUSD = value.security === 'drm' ? data.drmMonthlyUSD : 0;
+    const drmMonthlyUSD = ['drm', 'watermark_drm'].includes(value.security) ? data.drmMonthlyUSD : 0;
     const totalMonthlyUSD = baseMonthlyUSD + bandwidthOverageMonthlyUSD + storageOverageMonthlyUSD + drmMonthlyUSD;
     const totalAnnualUSD = totalMonthlyUSD * 12;
     const indicativePlan = value.storageMinutes > 1000 ? 'Professional' : 'Core';
@@ -157,6 +157,10 @@
         indicativePlan,
         benchmarkMonthlyUSD: data.vimeo[indicativePlan],
         benchmarkAnnualUSD: data.vimeo[indicativePlan] * 12,
+        studioMonthlyUSD: data.vimeo.Studio,
+        studioAnnualUSD: data.vimeo.Studio * 12,
+        studioAnnualDifferenceUSD: data.vimeo.Studio * 12 - totalAnnualUSD,
+        studioAnnualDifferenceJPY: (data.vimeo.Studio * 12 - totalAnnualUSD) * data.hypotheticalJPYPerUSD,
       },
     };
   };

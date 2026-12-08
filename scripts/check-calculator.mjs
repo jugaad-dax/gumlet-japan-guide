@@ -466,4 +466,61 @@ await test('UI submit handling is scoped only to local form and no global event 
   assert.doesNotMatch(calculatorSource, /stopPropagation|stopImmediatePropagation|document\.addEventListener\(['"](?:click|input|change|submit)/);
 });
 
+await test('Studio annual benchmark is separate from individual-plan selection', () => {
+  const result = calculate();
+  assert.equal(result.vimeo.indicativePlan, 'Core');
+  close(pricing.data.vimeo.Studio, 400);
+  close(result.vimeo.studioMonthlyUSD, 400);
+  close(result.vimeo.studioAnnualUSD, 400 * 12);
+});
+await test('Growth plus DRM has the scoped annual saving example', () => {
+  const result = calculate({ storageMinutes: 3000, security: 'drm', billingCycle: 'annual_list' });
+  assert.equal(result.plan, 'Growth');
+  close(result.totalMonthlyUSD, 19 + 99);
+  close(result.totalAnnualUSD, (19 + 99) * 12);
+  close(result.vimeo.studioAnnualDifferenceJPY, (400 - 19 - 99) * 12 * 150);
+});
+await test('watermark plus DRM requires Business even at minimum volume', () => {
+  const result = calculate({ storageMinutes: 100, security: 'watermark_drm', billingCycle: 'annual_list' });
+  assert.equal(result.plan, 'Business');
+  close(result.totalMonthlyUSD, 99 + 99);
+  close(result.drmMonthlyUSD, 99);
+  assert.equal(result.drmIncludedMonthlyViews, 100000);
+  close(result.vimeo.studioAnnualDifferenceJPY, (400 - 99 - 99) * 12 * 150);
+});
+await test('watermark plus DRM referral discounts only Business base', () => {
+  const result = calculate({ security: 'watermark_drm' });
+  close(result.baseMonthlyUSD, 99 * 0.8);
+  close(result.drmMonthlyUSD, 99);
+  close(result.totalMonthlyUSD, 99 * 0.8 + 99);
+});
+await test('Studio price difference can be negative and is not a savings guarantee', () => {
+  const result = calculate({ storageMinutes: 20000, bandwidthGB: 10000, security: 'watermark_drm', billingCycle: 'annual_list' });
+  assert.ok(result.totalMonthlyUSD > 400);
+  assert.ok(result.vimeo.studioAnnualDifferenceUSD < 0);
+  close(result.vimeo.studioAnnualDifferenceUSD, 400 * 12 - result.totalAnnualUSD);
+});
+await test('UI renders the separate Studio benchmark and scoped difference', () => {
+  const ui = createHarness();
+  assert.match(ui.outputs.vimeoStudioBenchmark.textContent, /Studio \$400\.00/);
+  assert.match(ui.outputs.vimeoStudioDifference.textContent, /機能非同等/);
+  ui.security.value = 'watermark_drm';
+  ui.radio.value = 'annual_list';
+  ui.dispatch(ui.security, 'change');
+  assert.equal(ui.outputs.plan.textContent, 'Business');
+  assert.match(ui.outputs.totalMonthlyUSD.textContent, /\$198\.00/);
+  assert.match(ui.outputs.vimeoStudioDifference.textContent, /363,600/);
+});
+await test('fragment exposes combined security and correct Free and Enterprise exceptions', () => {
+  assert.match(fragment, /value="watermark_drm"/);
+  assert.match(fragment, /Freeは100GB/);
+  assert.match(fragment, /EnterpriseはDRM料金込み/);
+  assert.doesNotMatch(fragment, /全プラン(?:月間配信)?3,000GB/);
+});
+await test('Cloudflare 3000-minute storage and 100000-minute delivery totals $115', () => {
+  const result = calculate({ storageMinutes: 3000, bandwidthGB: 1500 });
+  close(result.cloudflare.deliveryMinutes, 100000);
+  close(result.cloudflare.totalMonthlyUSD, 3 * 5 + 100000 / 1000);
+});
+
 console.log(`\nPASS: ${count} calculator tests. Fragment: ${fragmentPath}`);
