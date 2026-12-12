@@ -38,6 +38,7 @@ for(const row of baseline){
  for(const id of ['G-9KJF5ZSXY5','G-8NDNNMSRBX'])assert(html.includes(`gtag('config', '${id}')`));
  const mainNodes=[];nodes.forEach(n=>visit(n,o=>{if(['Article','TechArticle','BlogPosting','WebPage','CollectionPage'].includes(o['@type']))mainNodes.push(o);}));
  for(const node of mainNodes)if(node.headline)assert.equal(node.headline,html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)[1].replace(/<br\s*\/?\s*>/gi,' ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim());
+ for(const node of mainNodes)if(node.dateModified)assert.equal(node.dateModified,page.updatedAt,`${row.file}: page and nested WebPage dates match visible data`);
  for(const node of nodes)visit(node,o=>{if(o['@type']==='SoftwareApplication')for(const offer of Array.isArray(o.offers)?o.offers:[o.offers]){if(!offer)continue;const plan=Object.keys(globalThis.GumletPricing.data.plans).find(name=>offer.name?.startsWith(name));if(plan)assert.equal(Number(offer.price),globalThis.GumletPricing.data.plans[plan].annualMonthlyUSD);}});
  if(page.showDates){const dates=html.match(/<p class="page-dates[^\"]*"[^>]*>[\s\S]*?<\/p>/)?.[0];assert(dates,`${row.file}: visible publication/update dates`);assert(dates.includes(`datetime="${page.publishedAt}"`));assert(dates.includes(`datetime="${page.updatedAt}"`));}
 }

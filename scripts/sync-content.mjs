@@ -78,7 +78,9 @@ const prop = (node, key) => node.properties?.get(key);
 const hasType = (node, ...types) => types.some(type => [node.value?.['@type']].flat().includes(type));
 function pageNodes(node) {
   if (node.elements) return node.elements.flatMap(pageNodes);
-  return [node, ...(prop(node, '@graph')?.elements || []).flatMap(pageNodes)];
+  const graph = (prop(node, '@graph')?.elements || []).flatMap(pageNodes);
+  const mainPage = prop(node, 'mainEntityOfPage');
+  return [node, ...graph, ...(mainPage?.properties ? pageNodes(mainPage) : [])];
 }
 const ldPattern = /(<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*>)([\s\S]*?)(<\/script>)/gi;
 function existingPageDate(html) {
