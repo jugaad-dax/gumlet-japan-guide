@@ -262,7 +262,7 @@ await test('ranges step=100 while numeric fields accept integer boundary values'
 });
 await test('meaningful noscript pricing/caps and /pricing fallback', () => {
   const fallback = fragment.match(/<noscript>([\s\S]*?)<\/noscript>/)[1];
-  ['Creator $6', 'Growth $19', 'Business $99', '1,000分', '3,000分', '15,000分', '3,000GB', 'href="/pricing"'].forEach((text) => assert.ok(fallback.includes(text)));
+  ['Creator $6', 'Growth $19', 'Business $99', '1,000分', '3,000分', '15,000分', '3,000GB', 'href="/pricing/"'].forEach((text) => assert.ok(fallback.includes(text)));
 });
 await test('visible payment terms outside details and mandatory assumptions summary', () => {
   const outsideDetails = fragment.replace(/<details[\s\S]*?<\/details>/g, '');

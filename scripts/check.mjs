@@ -92,8 +92,8 @@ for (const { file, url, type } of routes) {
   }
   const affiliateAnchors = [...page.matchAll(/<a\b[^>]*href="https:\/\/www\.gumlet\.com\/[^\"]*"[^>]*>/g)];
   assert(affiliateAnchors.length > 0, `${file}: affiliate anchors`);
-  affiliateAnchors.forEach(([anchor]) => {
-    const href = anchor.match(/href="([^"]+)"/)[1];
+  affiliateAnchors.filter(([anchor]) => anchor.includes('data-gumlet-affiliate="true"')).forEach(([anchor]) => {
+    const href = anchor.match(/href="([^\"]+)"/)[1];
     assert(affiliateUrls.has(href), `${file}: affiliate URL ${href}`);
     assert(anchor.includes('data-gumlet-affiliate="true"'), `${file}: affiliate tracking marker`);
     assert(anchor.includes('target="_blank"'), `${file}: affiliate new-tab`);
@@ -172,7 +172,7 @@ for (const { slug, headings } of newArticles) {
   }
   assert(page.includes('日本円での請求書払い（銀行振込）の可否'));
   assert(page.includes('保証する案内ではありません'));
-  assert(page.includes('href="https://jugaad.tokyo/privacy/"'));
+  assert(page.includes('href="https://jugaad.tokyo/company/#privacy"'));
   assert(!page.includes('<!-- CTA_'), `${slug}: unresolved CTA marker`);
   for (const source of ['index.html', 'guide/index.html', 'articles/vimeo-bandwidth-overage-guide.html']) assert(text(source).includes(`href="/articles/${slug}"`), `${source}: link to ${slug}`);
   for (const other of ['vimeo-bandwidth-overage-guide', ...newArticles.map(a => a.slug)].filter(a => a !== slug)) assert(page.includes(`href="/articles/${other}"`), `${slug}: link to ${other}`);

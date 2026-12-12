@@ -8,12 +8,22 @@ const baseline=JSON.parse(text('scripts/affiliate-baseline.json'));
 const fragment=text('components/calculator.html');
 const pricingData=text('pricing-data.js');
 let preserved=0, total=0;
+const documentLinks=JSON.parse(text('scripts/document-link-exceptions.json'));
+assert.equal(documentLinks.length,6,'only six explicitly authorized document changes');
+let authorizedChanges=0;
 for (const {file,anchors} of baseline) {
   const html=text(file);
-  const actual=[...html.matchAll(/<a\b[^>]*href="https:\/\/www\.gumlet\.com\/[^"]*"[^>]*>/g)].map(m=>m[0]);
+  const actual=[...html.matchAll(/<a\b[^>]*href="https:\/\/www\.gumlet\.com\/[^\"]*"[^>]*>/g)].map(m=>m[0]).filter(a=>a.includes('data-gumlet-affiliate="true"'));
+  const exceptions=documentLinks.filter(x=>x.file===file);
+  const usedExceptions=new Set();
   let offset=0;
   for(const anchor of anchors){
     const found=actual.indexOf(anchor,offset);
+    if(found<0){
+      const allowed=exceptions.find(x=>x.oldTag===anchor && !usedExceptions.has(x.label));
+      assert(allowed,`${file}: original affiliate tag changed without specific authorization`);
+      usedExceptions.add(allowed.label);authorizedChanges++;continue;
+    }
     assert(found>=0,`${file}: original affiliate tag changed or removed`);
     offset=found+1;preserved++;
   }
@@ -56,4 +66,15 @@ assert(pricing.includes('"@type": "SoftwareApplication"'));
 assert(text('script.js').includes('cta_placement: placement'));
 assert(text('script.js').includes('content_type:'));
 assert(text('llms.txt').includes('plan_calculator_used'));
-console.log(`PASS CRO: ${preserved} original affiliate tags byte-preserved; ${total} current links protected across ${baseline.length} pages.`);
+for(const item of documentLinks){
+  const anchors=[...text(item.file).matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map(m=>m[0]);
+  const matching=anchors.filter(a=>a.includes(item.label));
+  assert.equal(matching.length,1,`${item.file}: unique document label ${item.label}`);
+  assert(matching[0].includes(`href="${item.newHref}"`));
+  assert(matching[0].includes('target="_blank"'));
+  assert(matching[0].includes('rel="noopener noreferrer"'));
+  assert(!matching[0].includes('data-gumlet-affiliate'));
+  assert(!matching[0].includes('sponsored'));
+}
+assert.equal(preserved+authorizedChanges,baseline.reduce((n,row)=>n+row.anchors.length,0));
+console.log(`PASS CRO: ${preserved} original affiliate tags byte-preserved; ${authorizedChanges} specifically authorized document changes; ${total} current registration links protected across ${baseline.length} pages.`);

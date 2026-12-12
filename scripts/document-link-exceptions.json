@@ -1,0 +1,44 @@
+[
+  {
+    "file": "index.html",
+    "label": "公式ドキュメントを読む（英語）",
+    "oldTag": "<a class=\"inline-link docs-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">",
+    "oldAnchor": "<a class=\"inline-link docs-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">公式ドキュメントを読む（英語） <span aria-hidden=\"true\">↗</span></a>",
+    "newHref": "https://docs.gumlet.com/video/getting-started/quick-start-guide"
+  },
+  {
+    "file": "index.html",
+    "label": "無料でサイト速度を診断する",
+    "oldTag": "<a class=\"inline-link analyzer-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">",
+    "oldAnchor": "<a class=\"inline-link analyzer-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料でサイト速度を診断する <span aria-hidden=\"true\">↗</span></a>",
+    "newHref": "https://pagespeed.web.dev/"
+  },
+  {
+    "file": "index.html",
+    "label": "Gumlet公式ドキュメント",
+    "oldTag": "<a href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">",
+    "oldAnchor": "<a href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet公式ドキュメント</a>",
+    "newHref": "https://docs.gumlet.com/"
+  },
+  {
+    "file": "index.html",
+    "label": "Gumlet公式：動画保護機能",
+    "oldTag": "<a href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">",
+    "oldAnchor": "<a href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet公式：動画保護機能</a>",
+    "newHref": "https://docs.gumlet.com/video/manage-videos/video-protection-settings-section"
+  },
+  {
+    "file": "index.html",
+    "label": "Gumlet公式：画像最適化",
+    "oldTag": "<a href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">",
+    "oldAnchor": "<a href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet公式：画像最適化</a>",
+    "newHref": "https://docs.gumlet.com/image/introduction"
+  },
+  {
+    "file": "guide/embed/index.html",
+    "label": "サイト速度を無料で診断する",
+    "oldTag": "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">",
+    "oldAnchor": "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">サイト速度を無料で診断する ↗</a>",
+    "newHref": "https://pagespeed.web.dev/"
+  }
+]

@@ -78,3 +78,33 @@
     syncStickyCta();
   }
 })();
+
+(() => {
+  const player = document.querySelector('[data-hero-video]');
+  if (!player) return;
+  const button = player.querySelector('[data-hero-video-play]');
+  const frame = player.querySelector('.player-frame');
+  const template = player.querySelector('[data-hero-video-template]');
+  const status = player.querySelector('[data-hero-video-status]');
+  if (!button || !frame || !template || !status) return;
+  const source = template.content.querySelector('iframe');
+  if (!source) return;
+  let mounted = false;
+
+  button.addEventListener('click', () => {
+    if (mounted) return;
+    try {
+      const iframe = source.cloneNode(true);
+      iframe.addEventListener('load', () => {
+        status.textContent = 'プレイヤー枠を読み込みました。必要に応じて再生ボタンを押してください。';
+      }, { once: true });
+      frame.replaceChildren(iframe);
+      mounted = true;
+      status.textContent = '実プレイヤーを読み込んでいます。再生できない場合は下のリンクをお使いください。';
+      iframe.focus();
+    } catch (error) {
+      status.textContent = 'プレイヤーを読み込めませんでした。下のリンクから動画を開いてください。';
+    }
+  });
+  button.hidden = false;
+})();

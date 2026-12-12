@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "title": "Gumlet Docs — Import from Vimeo",
+    "url": "https://docs.gumlet.com/video/upload-videos/import-from-vimeo",
+    "checkedAt": "2026-12-13",
+    "scope": "以下はGumletの専用Vimeo Importを使う場合の仕様です。手動ダウンロード後の再アップロードなど、別経路の移行にはそのまま適用しません。"
+  },
+  "requirements": [
+    {
+      "label": "Vimeoのアカウント条件",
+      "text": "有効なVimeo Standard、Vimeo Proまたはそれ以上のプランが必要です。"
+    },
+    {
+      "label": "Gumletのアカウント条件",
+      "text": "Gumletの有料アカウントが必要です。無料登録やトライアルだけで利用できるとは案内されていません。"
+    },
+    {
+      "label": "Vimeo Freeの制限",
+      "text": "APIのダウンロード制限により、Vimeo Freeからの専用インポートは利用できません。"
+    }
+  ],
+  "table": {
+    "caption": "専用Vimeo Importの移行対象と公開前の検収項目",
+    "columns": ["項目", "公式インポートの扱い", "移行後の検収・設定"]
+  },
+  "items": [
+    {
+      "id": "original-video",
+      "label": "元動画ファイル",
+      "status": "migrated",
+      "description": "移行対象。元動画ファイルをソース動画として取り込む。",
+      "verification": "台帳と移行レポートを照合し、尺・音声と冒頭・途中・末尾の再生を確認する。"
+    },
+    {
+      "id": "folders",
+      "label": "フォルダ・サブフォルダ",
+      "status": "migrated",
+      "description": "移行対象。トップ階層のフォルダを作成し、階層構造を保持する。",
+      "verification": "選択したファイル・フォルダの件数と、移行先ワークスペースの階層を照合する。"
+    },
+    {
+      "id": "chapters",
+      "label": "チャプター",
+      "status": "migrated",
+      "description": "移行対象。Vimeoの既存チャプターをチャプター／マーカーとして取り込む。",
+      "verification": "チャプター名・時刻・クリック後の再生位置を元動画と比較する。"
+    },
+    {
+      "id": "subtitles",
+      "label": "字幕・キャプション",
+      "status": "migrated",
+      "description": "移行対象。既存の文字起こしと翻訳を取り込む。AIでの新規生成とは別。",
+      "verification": "必要な言語の選択・文字表示・字幕同期を確認する。"
+    },
+    {
+      "id": "thumbnail",
+      "label": "サムネイル",
+      "status": "migrated",
+      "description": "移行対象はVimeoで既定になっている動画サムネイル。全候補画像の移行を保証するものではない。",
+      "verification": "移行元の既定画像と、Gumlet管理画面・実際の埋め込みプレーヤーの画像を比較する。"
+    },
+    {
+      "id": "audio-tracks",
+      "label": "音声トラック（複数音声）",
+      "status": "migrated",
+      "description": "移行対象。複数音声チャンネルを持つ元ファイルを取り込む。",
+      "verification": "複数音声が必要な動画では、音声とトラック選択の挙動を確認する。"
+    },
+    {
+      "id": "vimeo-id",
+      "label": "Vimeo Video ID・埋め込みURL",
+      "status": "id-preserved",
+      "description": "専用インポートでは元のVimeo IDを保持。サイト側の埋め込みURLは差し替えが必要。",
+      "verification": "移行先の実際の埋め込みURLとIDを照合し、クエリパラメーターやCMSの出力も検証する。"
+    },
+    {
+      "id": "access-settings",
+      "label": "公開範囲・視聴制限",
+      "status": "verify-and-reconfigure",
+      "description": "移行対象一覧には記載がないため、同等設定の自動継承を前提にしない。",
+      "verification": "公開範囲・パスワード・ドメイン制限・署名URL・DRMをGumlet側で確認・再設定し、許可と拒否の両方を試す。"
+    },
+    {
+      "id": "native-interactive",
+      "label": "Vimeo固有のフォーム・CTA・終了画面等",
+      "status": "not-migrated",
+      "description": "移行対象外。Vimeoネイティブのフォーム、CTA、終了画面、その他のインタラクティブ要素はコピーされない。",
+      "verification": "必要なフォーム・終了画面・導線を別途作り直し、遷移先と動作を確認する。"
+    },
+    {
+      "id": "analytics",
+      "label": "過去の視聴分析",
+      "status": "not-migrated",
+      "description": "移行対象外。過去の統計はVimeoに残り、Gumletは新しい視聴を計測する。",
+      "verification": "必要な履歴をVimeo側で保存してから、契約終了を判断する。"
+    }
+  ],
+  "embed": {
+    "text": "公式の専用Vimeo Importでは元のVimeo IDを保持し、埋め込みURLの接頭辞を https://player.vimeo.com/video から https://play.gumlet.io/embed へ変更する方法が案内されています。旧URLのままで再生先が自動的に変わるわけではありません。",
+    "caution": "手動での再アップロードなど別経路では同じIDになると考えず、Gumletが発行した実際の埋め込みURLを確認してください。元のクエリパラメーターやCMSの自動埋め込みも個別に検証します。"
+  },
+  "acceptance": {
+    "heading": "本番切替前に、実動画1本を検収する",
+    "verificationStatus": "not-performed",
+    "intro": "字幕・チャプター・既定サムネイルを含む代表動画を1本選び、視聴制限も実際の運用条件で確認してください。以下は検収の手順であり、当サイトで検収済みの結果を示すものではありません。",
+    "steps": [
+      "移行元のVimeo ID、字幕の言語、チャプター名と時刻、既定サムネイル、公開範囲・視聴制限、掲載ページと旧iframeを記録する。",
+      "Vimeo連携を承認する担当者が対象動画へアクセスでき、Gumletの移行先ワークスペースへ取り込めることを確認する。移行レポートの成功・スキップ・失敗と対象IDを照合する。",
+      "移行後の動画を冒頭・途中・末尾で再生し、字幕の表示と同期、章の移動先、サムネイル、音声を移行元と比較する。",
+      "本番の会員認証・許可ドメイン等で、視聴を許可する利用者と許可しない利用者の両方を試す。必要なDRMとMP4ダウンロード可否も確認する。",
+      "Gumletの実際の埋め込みURLを代表ページへ設定し、PC・スマートフォンで再生、字幕、章、サムネイルと認可を確認する。検収日・端末・結果・不具合を台帳へ残し、旧iframeへ戻せることを確認してから段階的に切り替える。"
+    ],
+    "closing": "インポート完了だけでVimeoを解約・元動画を削除せず、全対象の検収と安定確認が終わるまで切り戻し先を維持してください。"
+  }
+}

@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node scripts/check.mjs",
+    "sync": "node scripts/sync-content.mjs --write",
+    "sync:check": "node scripts/sync-content.mjs --check",
+    "check": "npm run sync:check && node scripts/check.mjs && node scripts/check-audit.mjs",
     "build": "npm run check && node scripts/build.mjs"
   },
   "engines": {

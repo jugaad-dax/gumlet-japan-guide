@@ -1,0 +1,851 @@
+[
+  {
+    "file": "index.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" aria-describedby=\"header-offer-note header-guidance\">無料トライアル <span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する <span aria-hidden=\"true\">↗</span></a>",
+      "<a href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet公式サイト</a>",
+      "<a class=\"table-source\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet公式料金 ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" aria-describedby=\"comparison-offer-note comparison-guidance\">Gumlet公式の料金プラン詳細（限定割引対象）を見る <span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">帯域・料金条件を公式ページで確認する <span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"button button-primary calculator-cta\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" data-cta-placement=\"calculator\" target=\"_blank\" rel=\"noopener noreferrer sponsored\"><span data-calculator-cta-text>Creatorで無料体験する（20%OFFは適用確認）</span><span class=\"calculator-visually-hidden\">（新しいタブで開きます）</span><span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet公式の料金プラン詳細（限定割引対象）を見る <span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"marketing\">20%OFF特典と必要機能を公式で確認する ↗</a>",
+      "<a href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet公式料金表（年払い・特典の適用条件を確認）</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"checkout-guide\">割引対象の料金を公式ページで確認する ↗</a>",
+      "<a class=\"button button-primary button-large\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" aria-describedby=\"final-offer-note final-guidance\">1分で完了・クレジットカード不要で試す <span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" aria-describedby=\"footer-offer-note\">無料トライアル <span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"button button-primary button-small\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" tabindex=\"-1\">無料で試す <span aria-hidden=\"true\">↗</span></a>"
+    ],
+    "iframes": [
+      "<iframe loading=\"eager\" title=\"Gumlet video player - Hero Sample 3\" src=\"https://play.gumlet.io/embed/69252b163869244bc99f6ec3?background=false&amp;autoplay=true&amp;loop=true&amp;disable_player_controls=false\" referrerpolicy=\"origin\" allow=\"accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write\" allowfullscreen></iframe>",
+      "<iframe loading=\"lazy\" title=\"Gumlet video player - Sample 1\" src=\"https://play.gumlet.io/embed/69252dcb9abb82d506add40a\" referrerpolicy=\"origin\" allow=\"accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write\" allowfullscreen></iframe>",
+      "<iframe loading=\"lazy\" title=\"Gumlet video player - Sample 2\" src=\"https://play.gumlet.io/embed/69252ddb78bca7d0a5f6a8c4?background=false&amp;autoplay=true&amp;loop=true&amp;disable_player_controls=false\" referrerpolicy=\"origin\" allow=\"accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write\" allowfullscreen></iframe>",
+      "<iframe loading=\"lazy\" title=\"Gumlet video player - Sample 3\" src=\"https://play.gumlet.io/embed/69252b163869244bc99f6ec3?background=false&amp;autoplay=true&amp;loop=true&amp;disable_player_controls=false\" referrerpolicy=\"origin\" allow=\"accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write\" allowfullscreen></iframe>"
+    ],
+    "h1": [
+      "<h1>【2026年11月新プラン対応】Vimeo値上げ・法人Studio年72万円の代替｜<span>Gumlet・Cloudflare Stream料金比較</span></h1>"
+    ],
+    "autoBlocks": [
+      "<!-- AI-SEO-AUTO-START -->\n<section class=\"article-section section\" aria-label=\"検索意図に合わせた要点とFAQ\"><div class=\"container\"><h2 class=\"seo-aio-auto-title\">このページの要点と追加FAQ</h2><p>独自配信や保護機能が必要なサイトで運用工数と費用を抑えて動画配信基盤を整えるための比較検討情報。</p><ul class=\"check-list\"><li>Gumletの年払い月額相当はCreatorが$6、Growthが$19、Businessが$99であり、いずれも月間3,000GBの配信枠を含みます。</li><li>ストリーミングの枠超過単価はCreatorが$0.15/GB、Growthが$0.10/GB、Businessが$0.06/GBとプランごとに設定されています。</li><li>DRMはCreator・Growth・Businessに月$99追加、Enterpriseは料金込み。動的ウォーターマークはBusiness以上で、流出の抑止に役立ちます。</li></ul><div class=\"faq-list\"><details><summary>Vimeoの値上げ対策としてGumletを検討する際の料金の違いは何ですか？</summary><p>Vimeoの個人向け年払い月額相当はCreator $9・Core $24.50・Professional $71、事業利用判定の対象となるStudioは$400です。GumletはCreator $6・Growth $19・Business $99で、この3プランは各3,000GB/月。超過は順に$0.15・$0.10・$0.06/GB。Freeは100GB、Enterpriseは個別条件。DRMはGumletの上記3プランに月$99追加、Enterpriseでは料金込みです。</p></details><details><summary>クローズドな動画配信で動的ウォーターマークやDRMを利用できるプランはどれですか？</summary><p>Gumletの動的ウォーターマークはBusiness以上。ユーザーIDは自社の埋め込み側から連携します。DRMはCreator・Growth・Businessに月$99で追加し、月10万視聴を含みます。EnterpriseはDRM料金込み。透かしは流出を抑止し、DRMも全環境の画面録画や外部カメラ撮影を完全に防ぐとは保証しません。</p></details><details><summary>Gumletの各プランにおける月間配信容量と超過時の料金体系はどうなっていますか？</summary><p>Gumlet Creator・Growth・Businessは各3,000GB/月を含み、配信超過はCreator $0.15/GB・Growth $0.10/GB・Business $0.06/GBです。Freeは100GB/月、Enterpriseは個別の配信・保存条件です。DRMの視聴枠とGB配信枠は別なので、契約前に両方を確認してください。</p></details></div></div></section>\n<!-- AI-SEO-AUTO-END -->"
+    ],
+    "authorValues": [
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "author": {
+          "@type": "Person",
+          "@id": "https://site-speedup.com/#author",
+          "name": "岡本大輔",
+          "jobTitle": "代表取締役",
+          "url": "https://site-speedup.com/#author",
+          "worksFor": {
+            "@id": "https://site-speedup.com/#organization"
+          }
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "@id": "https://site-speedup.com/#author",
+          "name": "岡本大輔",
+          "jobTitle": "代表取締役",
+          "url": "https://site-speedup.com/#author",
+          "worksFor": {
+            "@id": "https://site-speedup.com/#organization"
+          }
+        }
+      }
+    ],
+    "authorSection": [
+      "<section class=\"authority section\" id=\"author\" aria-labelledby=\"author-title\"><div class=\"container authority-grid\"><div class=\"author-card\"><span class=\"section-label\">AUTHOR &amp; REVIEWER</span><h2 id=\"author-title\">著者・監修者情報</h2><dl><dt>氏名</dt><dd>岡本大輔</dd><dt>役職</dt><dd>ジュガード株式会社 代表取締役</dd><dt>専門領域</dt><dd>動画制作、動画活用設計、デジタルマーケティング、Go-To-Market支援</dd><dt>運営者</dt><dd><a href=\"https://jugaad.tokyo/\" target=\"_blank\" rel=\"noopener noreferrer\">ジュガード株式会社（Jugaad Inc.）</a></dd></dl></div><aside class=\"editorial-policy\" aria-label=\"編集方針と広告の開示\"><span class=\"section-label\">EDITORIAL POLICY</span><h3>情報提供を目的とした、<br>アフィリエイトメディアです。</h3><p>当サイトは公開情報と運営者の実装経験を整理し、サービスを選ぶための判断材料を提供します。機能・契約・実装仕様は、提供元の管理画面と公式ドキュメントでご確認ください。</p><p class=\"affiliate-note\">当サイトはGumletのアフィリエイトパートナーとして情報を発信しています。本ページのリンク経由で登録・購入が行われた場合、運営者に紹介料が支払われることがあります。</p></aside></div></section>"
+    ],
+    "bylines": [
+      "<dt>執筆・監修</dt><dd>岡本大輔（ジュガード株式会社 代表取締役）</dd>"
+    ],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-09-17"
+    ],
+    "schemaTypes": [
+      "WebSite",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "SoftwareApplication",
+      "Offer",
+      "Article",
+      "Person",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "WebPage"
+    ]
+  },
+  {
+    "file": "pricing/index.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの料金表を見る ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">20%OFF特典で料金を確認する ↗</a>",
+      "<a class=\"button button-primary calculator-cta\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" data-cta-placement=\"calculator\" target=\"_blank\" rel=\"noopener noreferrer sponsored\"><span data-calculator-cta-text>Creatorで無料体験する（20%OFFは適用確認）</span><span class=\"calculator-visually-hidden\">（新しいタブで開きます）</span><span aria-hidden=\"true\">↗</span></a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"checkout-guide\">割引対象の料金を公式ページで確認する ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>Gumlet最新料金：Growth $19・DRM $99と<br>Vimeo Studioの費用比較</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-09-17"
+    ],
+    "schemaTypes": [
+      "Article",
+      "WebPage",
+      "Organization",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "SoftwareApplication",
+      "Offer",
+      "Offer",
+      "Offer"
+    ]
+  },
+  {
+    "file": "vimeo-alternative/index.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">料金・プランを確認する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"marketing\">20%OFF特典と必要機能を公式で確認する ↗</a>",
+      "<a class=\"button button-primary button-large\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletを無料で試す ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>【2026年11月新プラン対応】Vimeo値上げ・法人Studio年72万円の代替｜<br>Gumlet・Cloudflare Stream料金比較と移行</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-09-17"
+    ],
+    "schemaTypes": [
+      "Article",
+      "WebPage",
+      "Organization",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer"
+    ]
+  },
+  {
+    "file": "guide/index.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary button-large\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletを無料で試す ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>Gumlet 実装・運用ガイド一覧</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [],
+    "schemaTypes": [
+      "CollectionPage",
+      "ItemList",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "guide/embed/index.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary button-large\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletを無料で試す ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>自社サイトへの高速動画埋め込み・<br>DRM設定ガイド</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-09-17"
+    ],
+    "schemaTypes": [
+      "TechArticle",
+      "WebPage",
+      "Organization",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer"
+    ]
+  },
+  {
+    "file": "guide/paid-plan/index.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"inline-link\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumlet Pricing ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの有料プランを確認する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"checkout-guide\">割引対象の料金を公式ページで確認する ↗</a>",
+      "<a class=\"button button-primary button-large\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletを無料で試す ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>Gumlet 有料プラン導入・運用完全ガイド</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-10-13"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "guide/vimeo-migration/index.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletアカウントを確認する ↗</a>",
+      "<a class=\"button button-primary button-large\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletを無料で試す ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>VimeoからGumletへ動画をインポートする完全移行ガイド</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-10-13"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "articles/gumlet-vs-cloudflare-stream-aws-comparison.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの最新料金・対象機能を公式で確認する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>【従量課金型動画配信】Gumlet・Cloudflare Stream・AWSの料金と機能を徹底比較｜法人導入の最適解は？</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-11-03"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "articles/vimeo-bandwidth-overage-guide.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの最新料金プラン詳細（限定割引対象）を見る</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>Vimeoの「帯域幅（転送量）超過」警告メールが届いたら？高額請求を避けて配信コストを劇的に下げる代替策</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-11-03"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "articles/vimeo-domain-restriction-security.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの料金・セキュリティ機能を公式で確認する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>会員サイト・社内動画を安全に限定公開するには？Vimeoのドメイン制限とGumletのセキュリティ比較</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-11-03"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "articles/vimeo-to-gumlet-migration-guide.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの料金・セキュリティ機能を公式で確認する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>VimeoからGumletへの動画移行マニュアル｜インポートから埋め込みコード差し替えまでの完全手順</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-11-03"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "articles/wordpress-video-speed-optimization.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの最新料金・対象機能を公式で確認する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>Webサイトの動画が重い・遅い時の解決策｜Core Web Vitals（LCP）を劇的に改善する次世代動画配信</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-11-03"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  },
+  {
+    "file": "articles/online-course-video-drm-protection.html",
+    "affiliateAnchors": [
+      "<a class=\"button button-small button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料で試す ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\" data-cta-placement=\"quick-verdict\">20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/pricing?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">Gumletの最新料金・対象機能を公式で確認する ↗</a>",
+      "<a class=\"button button-primary\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">限定20%OFF特典付きでGumletを無料体験する ↗</a>",
+      "<a class=\"text-link\" href=\"https://www.gumlet.com/?fpr=daisuke-okamoto-0d1593\" data-gumlet-affiliate=\"true\" target=\"_blank\" rel=\"noopener noreferrer sponsored\">無料トライアル ↗</a>"
+    ],
+    "iframes": [],
+    "h1": [
+      "<h1>有料講座や会員限定動画の無断転載・ダウンロードを防止するには？DRMと動的ウォーターマーク導入ガイド</h1>"
+    ],
+    "autoBlocks": [],
+    "authorValues": [
+      {
+        "author": {
+          "@type": "Organization",
+          "@id": "https://site-speedup.com/#organization",
+          "name": "ジュガード株式会社"
+        }
+      },
+      {
+        "founder": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      },
+      {
+        "Person": {
+          "@type": "Person",
+          "name": "岡本大輔"
+        }
+      }
+    ],
+    "authorSection": [],
+    "bylines": [],
+    "disclosures": [
+      "<div class=\"promotion-disclosure promotion-disclosure-footer\"><div class=\"container\"><strong>PR / 公式紹介リンク</strong><span>当サイトはGumlet公式パートナーとして正規の紹介リンク（アフィリエイト広告）を含んでおり、本ページ経由の紹介20%OFF特典をご案内しています。対象・期間・適用は購入画面でご確認ください。</span></div></div>"
+    ],
+    "publishedDates": [
+      "2026-11-03"
+    ],
+    "schemaTypes": [
+      "Article",
+      "Organization",
+      "FAQPage",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Question",
+      "Answer",
+      "Organization",
+      "PostalAddress",
+      "Person",
+      "BreadcrumbList",
+      "ListItem",
+      "ListItem",
+      "ListItem"
+    ]
+  }
+]
