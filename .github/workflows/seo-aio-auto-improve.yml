@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Stop if an auto-seo PR or today's branch already exists
@@ -106,6 +106,30 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: python -m pip install --disable-pip-version-check -r scripts/requirements.txt
 
+      - name: Check required API environment without exposing values
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_BACKEND: ${{ vars.GEMINI_BACKEND || 'developer' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          CONFIGURED_GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
+        run: |
+          set -euo pipefail
+          # Empty/missing Repository Variable uses the script's normal-model defaults.
+          # Literal 'none' intentionally disables fallback without an empty env trap.
+          CONFIGURED_GEMINI_FALLBACK_MODELS="${CONFIGURED_GEMINI_FALLBACK_MODELS:-}"
+          if [[ "${CONFIGURED_GEMINI_FALLBACK_MODELS:-}" == 'none' ]]; then
+            export GEMINI_FALLBACK_MODELS=''
+          elif [[ -n "${CONFIGURED_GEMINI_FALLBACK_MODELS//[[:space:]]/}" ]]; then
+            export GEMINI_FALLBACK_MODELS="$CONFIGURED_GEMINI_FALLBACK_MODELS"
+          else
+            unset GEMINI_FALLBACK_MODELS
+          fi
+          python scripts/check_seo_aio_env.py
+
       - name: Run isolated mock unit tests (no API credentials)
         if: steps.gate.outputs.run == 'true'
         run: |
@@ -140,8 +164,17 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_BACKEND: ${{ vars.GEMINI_BACKEND || 'developer' }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          CONFIGURED_GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
         run: |
           set -euo pipefail
+          CONFIGURED_GEMINI_FALLBACK_MODELS="${CONFIGURED_GEMINI_FALLBACK_MODELS:-}"
+          if [[ "${CONFIGURED_GEMINI_FALLBACK_MODELS:-}" == 'none' ]]; then
+            export GEMINI_FALLBACK_MODELS=''
+          elif [[ -n "${CONFIGURED_GEMINI_FALLBACK_MODELS//[[:space:]]/}" ]]; then
+            export GEMINI_FALLBACK_MODELS="$CONFIGURED_GEMINI_FALLBACK_MODELS"
+          else
+            unset GEMINI_FALLBACK_MODELS
+          fi
           python scripts/seo_aio_optimizer.py --dry-run "$DRY_RUN" --report-dir "$RUNNER_TEMP/seo-aio"
 
       - name: Re-run all isolated mock unit tests after generation (no API credentials)
@@ -309,6 +342,13 @@ jobs:
           test "$(git write-tree)" = "$VALIDATED_TREE"
           test -z "$(git diff --name-only)"
           test -z "$(git ls-files --others --exclude-standard)"
+          if git diff --cached --quiet; then
+            echo '::notice::No staged changes; no empty commit, push or PR.'
+            exit 0
+          else
+            diff_status=$?
+            [[ "$diff_status" == '1' ]] || exit "$diff_status"
+          fi
           open_auto_prs() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
               --jq '.[] | select(.head.ref | startswith("auto-seo/")) | .number'
@@ -335,6 +375,41 @@ jobs:
           test "$(git rev-parse 'HEAD^{tree}')" = "$VALIDATED_TREE"
           test -z "$(git status --porcelain --untracked-files=all)"
           gh auth setup-git
+          # Keep the independently validated proposal, not just its old tree.
+          # Full history is checked out above; no credential is embedded in URLs.
+          git diff --binary --no-ext-diff --no-textconv "$BASE_SHA" HEAD > "$RUNNER_TEMP/seo-aio/validated.patch"
+          if ! git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              pull --rebase origin main; then
+            git rebase --abort >/dev/null 2>&1 || true
+            echo '::error::Cannot rebase the proposal onto latest main; no push or PR was attempted.'
+            exit 1
+          fi
+          rebased_base="$(git rev-parse origin/main)"
+          [[ "$rebased_base" =~ ^[0-9a-f]{40}$ ]]
+          if git diff --quiet "$rebased_base" HEAD; then
+            echo '::notice::Latest main already contains this proposal; no empty branch, push or PR.'
+            exit 0
+          else
+            diff_status=$?
+            [[ "$diff_status" == '1' ]] || exit "$diff_status"
+          fi
+          test "$(git rev-list --count "$rebased_base..HEAD")" = '1'
+          git diff --binary --no-ext-diff --no-textconv "$rebased_base" HEAD > "$RUNNER_TEMP/seo-aio/rebased.patch"
+          if ! cmp -s "$RUNNER_TEMP/seo-aio/validated.patch" "$RUNNER_TEMP/seo-aio/rebased.patch"; then
+            echo '::error::Rebase changed the validated proposal; rerun generation from latest main. Nothing pushed.'
+            exit 1
+          fi
+          if [[ "$rebased_base" != "$BASE_SHA" ]]; then
+            echo '::notice::main advanced; rerun all tests and the build on the rebased proposal.'
+            python -m unittest discover -s tests -p 'test_seo_aio*.py'
+            npm run build
+          fi
+          BASE_SHA="$rebased_base"
+          head_sha="$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD^)" = "$BASE_SHA"
+          git diff --check "$BASE_SHA" HEAD
+          test -z "$(git status --porcelain --untracked-files=all)"
           # Empty expected SHA is an atomic create-only lease, NOT permission to
           # overwrite an existing ref. A concurrent branch creation rejects push.
           git push --force-with-lease="refs/heads/$BRANCH:" origin "HEAD:refs/heads/$BRANCH"
@@ -346,7 +421,7 @@ jobs:
           fi
           draft=()
           if [[ "${AUTO_MERGE_ENABLED:-false}" == 'true' ]]; then
-            mode='AUTO_MERGE_ENABLED=true: 通常PR。検証済みHEADと生成時main SHAを照合し、保護ルールを迂回せずsquash mergeを最大3回試行します。失敗時はPRを残します。'
+            mode='AUTO_MERGE_ENABLED=true: 通常PR。検証済みHEADとrebase後main SHAを照合し、保護ルールを迂回せずsquash mergeを最大3回試行します。失敗時はPRを残します。'
           else
             draft=(--draft)
             mode='AUTO_MERGE_ENABLED=false（未設定もOFF）: draft PR。自動マージは行いません。レビュー後に手動でマージしてください。'
@@ -364,7 +439,7 @@ jobs:
             echo '::notice::An auto-seo PR appeared at the final creation gate; leave the branch and stop.'
             exit 0
           fi
-          # Snapshot immediately before creation. On drift preserve the proposal
+          # Snapshot immediately before creation against the revalidated base. On drift preserve the proposal
           # as a PR for review, but fail below and never attempt a merge.
           before_base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
           before_head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq '.object.sha')"

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       fallback_only:
-        description: 'Probe two stable Flash-Lite fallbacks on Developer API only'
+        description: 'Probe the optimizer normal-model fallbacks on Developer API only'
         type: boolean
         default: false
 
@@ -12,14 +12,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: seo-aio-gemini-probe
+  group: seo-aio-optimize
   cancel-in-progress: false
 
 jobs:
   probe:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -34,11 +34,16 @@ jobs:
           python-version: '3.12'
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r scripts/requirements.txt
+      - name: Check required API environment without exposing values
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/check_seo_aio_env.py --mode probe
       - name: Probe both APIs and stable Flash inference without exposing keys
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           FALLBACK_ONLY: ${{ inputs.fallback_only && 'true' || 'false' }}
         run: |
+          set -euo pipefail
           if [[ "$FALLBACK_ONLY" == 'true' ]]; then
             python scripts/seo_aio_gemini_probe.py --fallback-only
           else

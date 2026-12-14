@@ -11,9 +11,11 @@ import json
 import os
 import sys
 
-# Stable text Flash-family IDs confirmed in Google's catalog on 2026-12-03.
-PROBE_MODELS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
-FALLBACK_PROBE_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+from seo_aio_optimizer import MODEL, FALLBACK_MODELS
+
+# Share optimizer candidates; only successful inference establishes access.
+PROBE_MODELS = tuple(dict.fromkeys((MODEL, *FALLBACK_MODELS)))
+FALLBACK_PROBE_MODELS = FALLBACK_MODELS
 STATUSES = {"INVALID_ARGUMENT", "FAILED_PRECONDITION", "UNAUTHENTICATED", "PERMISSION_DENIED",
             "NOT_FOUND", "RESOURCE_EXHAUSTED", "INTERNAL", "UNAVAILABLE", "DEADLINE_EXCEEDED"}
 REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED", "CONSUMER_INVALID", "IAM_PERMISSION_DENIED",

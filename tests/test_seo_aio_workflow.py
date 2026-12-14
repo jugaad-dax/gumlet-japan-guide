@@ -26,10 +26,13 @@ from test_seo_aio_optimizer import generated_fixture, html_fixture, seo
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/seo-aio-auto-improve.yml"
 BASE, HEAD, TREE, OTHER = "a" * 40, "b" * 40, "c" * 40, "d" * 40
+REBASED_HEAD = "e" * 40
 PR_URL = "https://github.com/example/site/pull/42"
 GATE = "Stop if an auto-seo PR or today's branch already exists"
 STAGE = "Validate report and exact diff, then stage only the allowlist"
 CREATE = "Create a daily PR and optionally merge the verified HEAD without bypassing protections"
+PREFLIGHT = "Check required API environment without exposing values"
+ANALYZE = "Analyze and propose one page"
 
 
 def step_block(name):
@@ -47,13 +50,16 @@ def shell(name):
     return textwrap.dedent(body).rstrip() + "\n"
 
 
-# The same deterministic driver stands in for all three CLIs. Unexpected
-# commands fail loudly, so a live git/gh invocation cannot slip through.
+# The deterministic driver stands in for external CLIs. Only Python heredocs
+# execute for real; recursive unittest and npm build commands are exact-match
+# stubs. Unexpected commands fail loudly, so live git/gh/npm cannot slip through.
 FAKE = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
 state_path = pathlib.Path(os.environ['FAKE_STATE'])
 s = json.loads(state_path.read_text())
 kind, args = pathlib.Path(sys.argv[0]).name, sys.argv[1:]
+if kind == 'python' and args == ['-']:
+    os.execv(sys.executable, [sys.executable, *args])
 s['calls'].append([kind, *args])
 def done(output='', code=0, error=''):
     state_path.write_text(json.dumps(s))
@@ -64,11 +70,41 @@ def error(message):
     done(code=97, error='Unexpected fake command: ' + repr([kind, *args]) + ': ' + message)
 if kind == 'sleep':
     done()
+if kind == 'python':
+    probe_commands = (["scripts/check_seo_aio_env.py"],
+                      ["scripts/seo_aio_optimizer.py", "--dry-run", os.environ.get('DRY_RUN', ''),
+                       "--report-dir", str(pathlib.Path(os.environ['RUNNER_TEMP']) / 'seo-aio')])
+    if s.get('env_probe') and args in probe_commands:
+        # Report presence and equality only, never credentials or configured text.
+        fallback = os.environ.get('GEMINI_FALLBACK_MODELS')
+        s['env_probe_result'] = {
+            'present_keys': sorted(key for key in ('GCP_SA_KEY', 'GSC_SITE_URL', 'GA4_PROPERTY_ID',
+                                   'GEMINI_API_KEY', 'GEMINI_BACKEND', 'GEMINI_MODEL') if key in os.environ),
+            'fallback_present': fallback is not None,
+            'fallback_empty': fallback == '',
+            'fallback_matches': fallback == s.get('expected_fallback'),
+        }
+        done('Environment probe completed; values suppressed.\n')
+    if args == ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_seo_aio*.py']:
+        done(code=s.get('tests_code', 0), error='Rebased tests failed\n' if s.get('tests_code') else '')
+    error('only the exact isolated unittest command may be stubbed')
+if kind == 'npm':
+    if args == ['run', 'build']:
+        done(code=s.get('build_code', 0), error='Rebased build failed\n' if s.get('build_code') else '')
+    error('only npm run build may be stubbed')
 if kind == 'git':
+    while args[:1] == ['-c']:
+        if len(args) < 2 or args[1] not in (
+                'user.name=github-actions[bot]',
+                'user.email=41898282+github-actions[bot]@users.noreply.github.com'):
+            error('unsupported git configuration override')
+        args = args[2:]
     if args == ['rev-parse', 'HEAD']:
         done((s['local_head'] if s.get('committed') else s['base']) + '\n')
     if args == ['rev-parse', 'HEAD^']:
-        done(s['base'] + '\n')
+        done((s.get('rebase_base', s['base']) if s.get('pulled') else s['base']) + '\n')
+    if args == ['rev-parse', 'origin/main']:
+        done(s.get('rebase_base', s['base']) + '\n')
     if args == ['rev-parse', 'HEAD^{tree}']:
         done(s.get('commit_tree', s['tree']) + '\n')
     if args == ['write-tree']:
@@ -76,11 +112,23 @@ if kind == 'git':
     if args[:2] == ['switch', '-c']:
         s['switched'] = True
         done()
-    if 'commit' in args:
+    if args[:1] == ['commit']:
         s['committed'] = True
         done()
+    if args == ['pull', '--rebase', 'origin', 'main']:
+        if s.get('pull_code'):
+            done(code=s['pull_code'], error='Rebase conflict\n')
+        s['pulled'] = True
+        s['local_head'] = s.get('rebase_head', s['local_head'])
+        done()
+    if args == ['rebase', '--abort']:
+        s['aborted'] = True
+        done(code=s.get('abort_code', 0))
+    if args[:2] == ['rev-list', '--count'] and args[2:] == [s.get('rebase_base', s['base']) + '..HEAD']:
+        done(str(s.get('commit_count', 1)) + '\n')
     if args[:1] == ['push']:
         s['pushed'] = True
+        s['pushed_head'] = s['local_head']
         done(code=s.get('push_code', 0), error='create-only lease rejected\n' if s.get('push_code') else '')
     if args[:1] == ['status']:
         done(s.get('dirty', ''))
@@ -103,6 +151,15 @@ if kind == 'git':
             p.write_text(p.read_text() + 'unexpected')
         done()
     if args[:1] == ['diff']:
+        if args == ['diff', '--cached', '--quiet']:
+            done(code=s.get('cached_diff_code', 0 if s.get('staged_empty') else 1))
+        if args == ['diff', '--quiet', s.get('rebase_base', s['base']), 'HEAD']:
+            done(code=s.get('rebased_diff_code', 0 if s.get('already_in_main') else 1))
+        if args[:4] == ['diff', '--binary', '--no-ext-diff', '--no-textconv']:
+            expected_base = s.get('rebase_base', s['base']) if s.get('pulled') else s['base']
+            if args[4:] != [expected_base, 'HEAD']:
+                error('binary diff must compare the correct base to HEAD')
+            done('validated generated-only patch\n' + ('changed\n' if s.get('pulled') and s.get('mutate_patch') else ''))
         if '--summary' in args:
             done(s.get('summary', ''))
         if '--check' in args:
@@ -124,7 +181,7 @@ if kind == 'gh':
     if args[:2] == ['pr', 'view']:
         if s.get('view_code'):
             done(code=s['view_code'], error='PR API forbidden\n')
-        head = s['head']
+        head = s.get('pushed_head', s['head']) if s.get('pushed') else s['head']
         if s.get('view_head_drift') and (not s.get('drift_after_failure') or s['attempts']):
             head = s['other']
         base = 'other' if s.get('pr_base_drift') else 'main'
@@ -159,7 +216,8 @@ if kind == 'gh':
         if endpoint.endswith('/heads/main'):
             s['main_queries'] += 1
             threshold = s.get('base_drift_at', 999)
-            done((s['other'] if s['main_queries'] >= threshold else s['base']) + '\n')
+            main = s.get('rebase_base', s['base']) if s.get('pulled') else s['base']
+            done((s['other'] if s['main_queries'] >= threshold else main) + '\n')
         if '/git/ref/heads/auto-seo/' in endpoint:
             if s.get('ref_forbidden'):
                 done(code=1, error='HTTP 403 forbidden\n')
@@ -167,7 +225,7 @@ if kind == 'gh':
                 done(s['head'] + '\n')
             if not s.get('pushed') or s.get('branch_deleted'):
                 done(code=1, error='HTTP 404 Not Found\n')
-            head = s['head']
+            head = s.get('pushed_head', s['head'])
             if s.get('remote_head_drift') and (not s.get('drift_after_failure') or s['attempts']):
                 head = s['other']
             done(head + '\n')
@@ -186,11 +244,10 @@ class WorkflowHarness(unittest.TestCase):
         (self.runner / "seo-aio").mkdir(parents=True)
         self.bin = Path(self.temp.name) / "bin"
         self.bin.mkdir()
-        for name in ("gh", "git", "sleep"):
+        for name in ("gh", "git", "sleep", "python", "npm"):
             path = self.bin / name
             path.write_text(FAKE.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
             path.chmod(0o755)
-        (self.bin / "python").symlink_to(sys.executable)
         self.state_path = Path(self.temp.name) / "fake-state.json"
         self.state = dict(base=BASE, head=HEAD, tree=TREE, other=OTHER, local_head=HEAD,
                           calls=[], attempts=0, open_queries=0, main_queries=0, url=PR_URL)
@@ -216,7 +273,17 @@ class WorkflowHarness(unittest.TestCase):
         return result
 
     def calls(self, kind, command=None):
-        return [c for c in self.state["calls"] if c[0] == kind and (command is None or c[1:1+len(command)] == command)]
+        selected = []
+        for call in self.state["calls"]:
+            if call[0] != kind:
+                continue
+            args = call[1:]
+            if kind == "git":
+                while args[:1] == ["-c"]:
+                    args = args[2:]
+            if command is None or args[:len(command)] == command:
+                selected.append(call)
+        return selected
 
     def assert_no_publish(self):
         self.assertFalse(self.calls("git", ["push"]))
@@ -250,6 +317,24 @@ class WorkflowHarness(unittest.TestCase):
 
 
 class WorkflowContractTests(unittest.TestCase):
+    def test_preflight_and_analysis_have_identical_required_env_mappings(self):
+        def mappings(name):
+            return step_block(name).split("        env:\n", 1)[1].split("        run: |\n", 1)[0]
+        expected = {
+            **{key: '${{ secrets.' + key + ' }}' for key in
+               ('GCP_SA_KEY', 'GSC_SITE_URL', 'GA4_PROPERTY_ID', 'GEMINI_API_KEY')},
+            'GEMINI_BACKEND': "${{ vars.GEMINI_BACKEND || 'developer' }}",
+            'GEMINI_MODEL': '${{ vars.GEMINI_MODEL }}',
+            'CONFIGURED_GEMINI_FALLBACK_MODELS': '${{ vars.GEMINI_FALLBACK_MODELS }}',
+        }
+        self.assertEqual(mappings(PREFLIGHT), mappings(ANALYZE))
+        actual = dict(line.strip().split(': ', 1) for line in mappings(PREFLIGHT).splitlines())
+        self.assertEqual(actual, expected)
+        text = WORKFLOW.read_text()
+        self.assertLess(text.index(PREFLIGHT), text.index(ANALYZE))
+        self.assertLess(text.index(PREFLIGHT), text.index('Run isolated mock unit tests'))
+        self.assertIn('python scripts/check_seo_aio_env.py', shell(PREFLIGHT))
+
     def test_safe_variable_expression_and_permissions_concurrency(self):
         text = WORKFLOW.read_text()
         self.assertIn("AUTO_MERGE_ENABLED: ${{ vars.AUTO_MERGE_ENABLED == 'true' && 'true' || 'false' }}", text)
@@ -258,6 +343,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("concurrency:\n  group: seo-aio-optimize\n  cancel-in-progress: false", text)
         self.assertIn("(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')", text)
         self.assertIn("default: true", text)
+        self.assertIn("    timeout-minutes: 20", text.split("\n  purge:", 1)[0])
+        self.assertIn("          fetch-depth: 0", step_block("Check out main, never a PR head"))
 
     def test_tests_and_build_precede_staging_and_pr(self):
         text = WORKFLOW.read_text().split("\n  purge:", 1)[0]
@@ -270,7 +357,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertLess(second, build)
         self.assertLess(build, text.index(STAGE))
         self.assertLess(text.index(STAGE), text.index(CREATE))
-        self.assertEqual(text.count("python -m unittest discover -s tests -p 'test_seo_aio*.py'"), 2)
+        self.assertEqual(text.count("python -m unittest discover -s tests -p 'test_seo_aio*.py'"), 3)
         self.assertIn("run: npm run build", text)
         for name in (STAGE, CREATE):
             self.assertIn("env.DRY_RUN == 'false' && steps.optimizer.outputs.changed == 'true'", step_block(name))
@@ -294,7 +381,142 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual(old.split("\n  purge:", 1)[1], WORKFLOW.read_text().split("\n  purge:", 1)[1])
 
 
+class EnvironmentMappingTests(WorkflowHarness):
+    def test_fallback_modes_match_for_preflight_and_analysis_without_logging_values(self):
+        secret_keys = ('GCP_SA_KEY', 'GSC_SITE_URL', 'GA4_PROPERTY_ID', 'GEMINI_API_KEY')
+        self.env.update({key: 'never-log-test-secret-' + key for key in secret_keys})
+        self.env.update(GEMINI_BACKEND='developer', GEMINI_MODEL='gemini-2.5-flash')
+        regular = 'gemini-2.5-flash,gemini-2.0-flash'
+        for name in (PREFLIGHT, ANALYZE):
+            for value, expected in ((None, None), ('', None), (' \t\n ', None),
+                                    ('none', ''), (regular, regular)):
+                with self.subTest(step=name, configured=value):
+                    self.state.pop('env_probe_result', None)
+                    self.state['calls'] = []
+                    # Even an inherited fallback must be cleared for defaults.
+                    self.env['GEMINI_FALLBACK_MODELS'] = 'inherited-value-must-not-survive'
+                    if value is None:
+                        self.env.pop('CONFIGURED_GEMINI_FALLBACK_MODELS', None)
+                    else:
+                        self.env['CONFIGURED_GEMINI_FALLBACK_MODELS'] = value
+                    result = self.run_shell(name, env_probe=True, expected_fallback=expected)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(len(self.calls('python')), 1)
+                    self.assertEqual(self.state['env_probe_result'], {
+                        'present_keys': sorted((*secret_keys, 'GEMINI_BACKEND', 'GEMINI_MODEL')),
+                        'fallback_present': expected is not None,
+                        'fallback_empty': expected == '',
+                        'fallback_matches': True,
+                    })
+                    for key in secret_keys:
+                        self.assertNotIn(self.env[key], result.stdout + result.stderr)
+                    self.assertNotIn(regular, result.stdout + result.stderr)
+                    self.assert_no_publish()
+
+
 class PublishBoundaryTests(WorkflowHarness):
+    def test_no_staged_changes_creates_no_commit_branch_push_or_pr(self):
+        result = self.run_shell(CREATE, staged_empty=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("No staged changes", result.stdout)
+        self.assertFalse(self.calls("git", ["switch"]))
+        self.assertFalse(self.calls("git", ["commit"]))
+        self.assertFalse(self.calls("git", ["pull"]))
+        self.assert_no_publish()
+
+    def test_cached_diff_error_is_not_mistaken_for_a_change(self):
+        result = self.run_shell(CREATE, cached_diff_code=128)
+        self.assertEqual(result.returncode, 128)
+        self.assertFalse(self.calls("git", ["switch"]))
+        self.assertFalse(self.calls("git", ["commit"]))
+        self.assert_no_publish()
+
+    def test_unchanged_base_pulls_after_auth_and_before_create_only_push(self):
+        result = self.run_shell(CREATE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.state["calls"]
+        commit, pull, push = (self.calls("git", [command])[0] for command in ("commit", "pull", "push"))
+        self.assertEqual(pull[-4:], ["pull", "--rebase", "origin", "main"])
+        self.assertIn("user.name=github-actions[bot]", pull)
+        self.assertIn("user.email=41898282+github-actions[bot]@users.noreply.github.com", pull)
+        self.assertLess(calls.index(commit), calls.index(self.calls("gh", ["auth", "setup-git"])[0]))
+        self.assertLess(calls.index(self.calls("gh", ["auth", "setup-git"])[0]), calls.index(pull))
+        self.assertLess(calls.index(pull), calls.index(push))
+        self.assertIn('--force-with-lease=refs/heads/' + self.env["BRANCH"] + ':', push)
+        self.assertEqual(len(self.calls("git", ["diff", "--binary"])), 2)
+        self.assertFalse(self.calls("python"))
+        self.assertFalse(self.calls("npm"))
+
+    def test_rebase_conflict_aborts_without_push_or_pr(self):
+        for abort_code in (0, 1):
+            with self.subTest(abort_code=abort_code):
+                self.state.update(calls=[], committed=False, pulled=False, open_queries=0)
+                result = self.run_shell(CREATE, pull_code=1, abort_code=abort_code)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(self.calls("git", ["rebase", "--abort"]))
+                self.assertIn("Cannot rebase", result.stdout)
+                self.assert_no_publish()
+
+    def test_proposal_already_in_main_has_no_remote_branch_or_pr(self):
+        result = self.run_shell(CREATE, rebase_base=OTHER, rebase_head=OTHER, already_in_main=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("already contains this proposal", result.stdout)
+        self.assertTrue(self.calls("git", ["pull"]))
+        self.assert_no_publish()
+        self.assertFalse(self.calls("python"))
+        self.assertFalse(self.calls("npm"))
+
+    def test_rebased_diff_error_fails_closed_without_publish(self):
+        result = self.run_shell(CREATE, rebased_diff_code=128)
+        self.assertEqual(result.returncode, 128)
+        self.assert_no_publish()
+
+    def test_rebase_mutated_patch_is_rejected_before_revalidation_or_push(self):
+        result = self.run_shell(CREATE, rebase_base=OTHER, rebase_head=REBASED_HEAD, mutate_patch=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Rebase changed the validated proposal", result.stdout)
+        self.assertFalse(self.calls("python"))
+        self.assertFalse(self.calls("npm"))
+        self.assert_no_publish()
+
+    def test_rebased_history_requires_exactly_one_proposal_commit(self):
+        for count in (0, 2):
+            with self.subTest(count=count):
+                self.state.update(calls=[], committed=False, pulled=False, open_queries=0)
+                result = self.run_shell(CREATE, commit_count=count)
+                self.assertNotEqual(result.returncode, 0)
+                self.assert_no_publish()
+
+    def test_new_base_revalidates_then_merges_only_updated_head_and_base(self):
+        self.env["AUTO_MERGE_ENABLED"] = "true"
+        result = self.run_shell(CREATE, rebase_base=OTHER, rebase_head=REBASED_HEAD)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        tests = self.calls("python")[0]
+        self.assertEqual(tests, ["python", "-m", "unittest", "discover", "-s", "tests", "-p", "test_seo_aio*.py"])
+        self.assertEqual(self.calls("npm"), [["npm", "run", "build"]])
+        calls = self.state["calls"]
+        self.assertLess(calls.index(self.calls("git", ["pull"])[0]), calls.index(tests))
+        self.assertLess(calls.index(tests), calls.index(self.calls("npm")[0]))
+        self.assertLess(calls.index(self.calls("npm")[0]), calls.index(self.calls("git", ["push"])[0]))
+        merge = self.calls("gh", ["pr", "merge"])[0]
+        self.assertEqual(merge[merge.index("--match-head-commit") + 1], REBASED_HEAD)
+        self.assertIn("base=" + OTHER, result.stdout)
+        self.assertEqual(self.state["pushed_head"], REBASED_HEAD)
+
+    def test_new_base_test_failure_stops_before_build_and_publish(self):
+        result = self.run_shell(CREATE, rebase_base=OTHER, rebase_head=REBASED_HEAD, tests_code=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(self.calls("python")), 1)
+        self.assertFalse(self.calls("npm"))
+        self.assert_no_publish()
+
+    def test_new_base_build_failure_stops_before_publish(self):
+        result = self.run_shell(CREATE, rebase_base=OTHER, rebase_head=REBASED_HEAD, build_code=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(self.calls("python")), 1)
+        self.assertEqual(self.calls("npm"), [["npm", "run", "build"]])
+        self.assert_no_publish()
+
     def test_off_modes_are_draft_without_sleep_or_merge(self):
         for value in (None, "", "false", "FALSE", "True", "1", " true "):
             with self.subTest(value=value):

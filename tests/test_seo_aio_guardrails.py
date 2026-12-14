@@ -3,7 +3,7 @@ import os
 from unittest import mock
 
 from test_seo_aio_optimizer import OfflineTestCase, generated_fixture, seo
-from test_seo_aio_gemini import GeminiOfflineTestCase, mocked_gemini, response, DEVELOPER_KEY, RAW_BODY
+from test_seo_aio_gemini import GeminiOfflineTestCase, mocked_gemini, repair_feedback, response, DEVELOPER_KEY, RAW_BODY
 
 
 class PlanScopeTests(OfflineTestCase):
@@ -66,8 +66,8 @@ class GenerationScopeTests(GeminiOfflineTestCase):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
                 [response(bad), response()]) as sdk:
             self.assertEqual(seo.generate("合成本文", []), generated_fixture())
-            prompt = sdk.client.models.generate_content.call_args.kwargs["config"].system_instruction
-            self.assertIn("検証分類=UNSCOPED_GENERALIZATION", prompt)
+            prompt = sdk.client.models.generate_content.call_args.kwargs["contents"]
+            self.assertEqual(repair_feedback(sdk.client.models.generate_content.call_args)["reason"], "UNSCOPED_GENERALIZATION")
             self.assertIn("対象プラン名を明記", prompt)
             self.assertEqual(sdk.client.models.generate_content.call_count, 2)
         self.assert_private_values_hidden()
@@ -80,7 +80,7 @@ class GenerationScopeTests(GeminiOfflineTestCase):
                 [response(bad), response()]) as sdk:
             self.assertEqual(seo.generate("合成本文", []), generated_fixture())
             prompt = sdk.client.models.generate_content.call_args.kwargs["config"].system_instruction
-            self.assertIn("失敗項目=faqs[1].answer", prompt)
+            self.assertEqual(repair_feedback(sdk.client.models.generate_content.call_args)["field"], "faqs[1].answer")
             self.assertIn("field=faqs[1].answer", self.stdout.getvalue())
             self.assertNotIn(RAW_BODY, prompt)
         self.assert_private_values_hidden()
@@ -89,9 +89,9 @@ class GenerationScopeTests(GeminiOfflineTestCase):
         bad = generated_fixture()
         bad["points"][0] = "DRMは月額99ドルです。" + RAW_BODY
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
-                [response(bad), response(bad)]) as sdk:
+                [response(bad), response(bad), response(bad)]) as sdk:
             with self.assertRaises(seo.OptimizerError) as raised:
                 seo.generate("合成本文", [])
             self.assertIn("reason=MISSING_PLAN_SCOPE", str(raised.exception))
-            self.assertEqual(sdk.client.models.generate_content.call_count, 2)
+            self.assertEqual(sdk.client.models.generate_content.call_count, 3)
             self.assert_private_values_hidden(str(raised.exception))

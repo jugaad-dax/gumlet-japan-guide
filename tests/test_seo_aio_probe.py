@@ -31,6 +31,7 @@ with mock.patch.dict(os.environ, {}, clear=True), \
         mock.patch.object(socket.socket, "connect", side_effect=AssertionError("Network forbidden")), \
         mock.patch.object(socket, "getaddrinfo", side_effect=AssertionError("DNS forbidden")):
     SPEC.loader.exec_module(probe_module)
+    optimizer_module = sys.modules["seo_aio_optimizer"]
 
 
 SYNTHETIC_KEY = "synthetic-probe-api-key-private-value"
@@ -38,7 +39,10 @@ RAW_MESSAGE = "synthetic-provider-message-private-value"
 UNKNOWN_REASON = "SYNTHETIC_NONALLOWLISTED_REASON_PRIVATE_VALUE"
 UNKNOWN_STATUS = "SYNTHETIC_NONALLOWLISTED_STATUS_PRIVATE_VALUE"
 RAW_MODEL = "synthetic-noncandidate-model-private-value"
-MODELS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+MODELS = probe_module.PROBE_MODELS
+# Mock-only candidates, not claims about real model IDs or inference access.
+SYNTHETIC_MODELS = ("synthetic-regular-flash-a", "synthetic-regular-flash-b",
+                    "synthetic-regular-flash-c")
 
 
 def response(text='{"probe":"ok"}'):
@@ -64,7 +68,7 @@ def provider_error(code=403, payload=None, *, status_code=None, use_details=True
 
 @contextmanager
 def mocked_probe_sdk(*, replies=None, list_results=None, constructor_errors=None,
-                     close_errors=None):
+                     close_errors=None, models=MODELS):
     """Two independent clients and inspectable SDK options, including models.list."""
     google = types.ModuleType("google")
     google.__path__ = []
@@ -77,7 +81,7 @@ def mocked_probe_sdk(*, replies=None, list_results=None, constructor_errors=None
             name=name, side_effect=lambda **kwargs: types.SimpleNamespace(**kwargs)))
     clients = []
     for index in range(2):
-        listing = ([types.SimpleNamespace(name="models/" + model) for model in MODELS]
+        listing = ([types.SimpleNamespace(name="models/" + model) for model in models]
                    if list_results is None else list_results[index])
         list_mock = mock.Mock(name=f"models.list.{index}")
         if isinstance(listing, Exception):
@@ -89,7 +93,7 @@ def mocked_probe_sdk(*, replies=None, list_results=None, constructor_errors=None
                 list=list_mock,
                 generate_content=mock.Mock(
                     name=f"generate_content.{index}",
-                    side_effect=([response() for _ in MODELS] if replies is None
+                    side_effect=([response() for _ in models] if replies is None
                                  else replies[index]))),
             close=mock.Mock(name=f"close.{index}", side_effect=(
                 None if close_errors is None else close_errors[index]))))
@@ -133,38 +137,59 @@ class ProbeTests(unittest.TestCase):
         self.stdout.seek(0)
         self.stdout.truncate()
 
-    def run_probe(self, **sdk_options):
+    def run_probe(self, *, models=None, **sdk_options):
         os.environ["GEMINI_API_KEY"] = " \t" + SYNTHETIC_KEY + "\n"
-        with mocked_probe_sdk(**sdk_options) as sdk:
-            result = probe_module.probe()
+        with mocked_probe_sdk(models=MODELS if models is None else models, **sdk_options) as sdk:
+            result = probe_module.probe() if models is None else probe_module.probe(models)
         return result, sdk, self.records()
 
-    def assert_three_calls_and_close(self, sdk):
+    def assert_candidate_calls_and_close(self, sdk, models=MODELS):
         for client in sdk.clients:
-            self.assertEqual(client.models.generate_content.call_count, 3)
+            self.assertEqual(client.models.generate_content.call_count, len(models))
             self.assertEqual(
                 [call.kwargs["model"] for call in client.models.generate_content.call_args_list],
-                list(MODELS))
+                list(models))
             client.models.list.assert_called_once()
             client.close.assert_called_once_with()
 
-    def test_both_backends_each_generate_three_and_register_only_probed_models(self):
-        self.assertEqual(probe_module.PROBE_MODELS, MODELS)
+    def test_candidate_defaults_match_optimizer_and_exclude_lite(self):
+        self.assertEqual(probe_module.PROBE_MODELS,
+                         tuple(dict.fromkeys((optimizer_module.MODEL, *optimizer_module.FALLBACK_MODELS))))
+        self.assertEqual(probe_module.FALLBACK_PROBE_MODELS, optimizer_module.FALLBACK_MODELS)
+        self.assertEqual(probe_module.probe.__defaults__[0], probe_module.PROBE_MODELS)
+        self.assertTrue(probe_module.PROBE_MODELS)
+        self.assertTrue(probe_module.FALLBACK_PROBE_MODELS)
+        for model in (*probe_module.PROBE_MODELS, *probe_module.FALLBACK_PROBE_MODELS):
+            self.assertNotIn("lite", model.lower())
+
+    def test_import_deduplicates_candidates_without_reordering_fallbacks(self):
+        synthetic_optimizer = types.ModuleType("seo_aio_optimizer")
+        synthetic_optimizer.MODEL = SYNTHETIC_MODELS[0]
+        synthetic_optimizer.FALLBACK_MODELS = (SYNTHETIC_MODELS[1], SYNTHETIC_MODELS[0],
+                                              SYNTHETIC_MODELS[2], SYNTHETIC_MODELS[1])
+        module = importlib.util.module_from_spec(SPEC)
+        with mock.patch.dict(sys.modules, {"seo_aio_optimizer": synthetic_optimizer}), \
+                mock.patch.object(sys, "dont_write_bytecode", True):
+            SPEC.loader.exec_module(module)
+        self.assertEqual(module.PROBE_MODELS, SYNTHETIC_MODELS)
+        self.assertEqual(module.FALLBACK_PROBE_MODELS, synthetic_optimizer.FALLBACK_MODELS)
+
+    def test_both_backends_generate_all_candidates_and_register_only_probed_models(self):
         listed = [types.SimpleNamespace(name="models/" + MODELS[0]),
-                  types.SimpleNamespace(name="publishers/google/models/" + MODELS[2]),
+                  types.SimpleNamespace(name="publishers/google/models/" + MODELS[-1]),
                   types.SimpleNamespace(name=MODELS[0]),
                   types.SimpleNamespace(name=RAW_MODEL), types.SimpleNamespace(name=None)]
         result, sdk, records = self.run_probe(list_results=[listed, []])
         self.assertTrue(result)
-        self.assert_three_calls_and_close(sdk)
+        self.assert_candidate_calls_and_close(sdk)
         self.assertEqual([record for record in records if record["operation"] == "list"], [
             {"backend": "developer", "operation": "list", "result": "success",
-             "candidates_listed": sorted([MODELS[0], MODELS[2]])},
+             "candidates_listed": sorted({MODELS[0], MODELS[-1]})},
             {"backend": "vertex", "operation": "list", "result": "success", "candidates_listed": []}])
         self.assertEqual(records[-1], {"operation": "summary", "successful_combinations": [
             {"backend": backend, "model": model}
             for backend in ("developer", "vertex") for model in MODELS]})
-        self.assertEqual(len(records), 9)
+        self.assertEqual(len(records), 2 * (len(MODELS) + 1) + 1)
         self.assertTrue(all(record["http_status"] == 200 and record["result"] == "success"
                             for record in records if record["operation"] == "generate_content"))
 
@@ -202,15 +227,18 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(config["max_output_tokens"], 1024)
                 self.assertEqual(vars(config["thinking_config"]), {"thinking_level": "LOW"})
 
-    def test_fallback_only_probes_two_stable_models_without_rechecking_vertex(self):
+    def test_fallback_only_probes_optimizer_fallbacks_without_rechecking_vertex(self):
         os.environ["GEMINI_API_KEY"] = SYNTHETIC_KEY
-        models = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
-        with mocked_probe_sdk(replies=[[response(), response()], []]) as sdk:
+        models = probe_module.FALLBACK_PROBE_MODELS
+        with mocked_probe_sdk(models=models) as sdk:
             self.assertTrue(probe_module.probe(models, (False,)))
         sdk.constructor.assert_called_once()
+        self.assertEqual(sdk.clients[0].models.generate_content.call_count, len(models))
         self.assertEqual([call.kwargs["model"] for call in
                           sdk.clients[0].models.generate_content.call_args_list], list(models))
+        sdk.clients[0].models.list.assert_called_once()
         sdk.clients[0].close.assert_called_once_with()
+        sdk.clients[1].models.list.assert_not_called()
         sdk.clients[1].models.generate_content.assert_not_called()
         sdk.clients[1].close.assert_not_called()
         self.assertEqual(self.records()[-1]["successful_combinations"], [
@@ -219,14 +247,14 @@ class ProbeTests(unittest.TestCase):
     def test_list_failures_never_skip_generate_and_are_sanitized(self):
         result, sdk, records = self.run_probe(list_results=[provider_error(), provider_error(429)])
         self.assertTrue(result)
-        self.assert_three_calls_and_close(sdk)
+        self.assert_candidate_calls_and_close(sdk)
         listing = [record for record in records if record["operation"] == "list"]
         self.assertEqual([record["result"] for record in listing], ["error", "error"])
         self.assertEqual([record["http_status"] for record in listing], [403, 429])
         for record in listing:
             self.assertEqual(record["reasons"], ["API_KEY_SERVICE_BLOCKED"])
             self.assertEqual(record["api_status"], "PERMISSION_DENIED")
-        self.assertEqual(len(records[-1]["successful_combinations"]), 6)
+        self.assertEqual(len(records[-1]["successful_combinations"]), 2 * len(MODELS))
 
     def test_listing_iterator_failure_also_continues_generating(self):
         def broken_listing():
@@ -234,7 +262,7 @@ class ProbeTests(unittest.TestCase):
             raise provider_error()
         result, sdk, records = self.run_probe(list_results=[broken_listing(), broken_listing()])
         self.assertTrue(result)
-        self.assert_three_calls_and_close(sdk)
+        self.assert_candidate_calls_and_close(sdk)
         self.assertEqual([record["result"] for record in records if record["operation"] == "list"],
                          ["error", "error"])
 
@@ -250,31 +278,31 @@ class ProbeTests(unittest.TestCase):
                 result, sdk, records = self.run_probe(
                     replies=[[response(text) for _ in MODELS] for _ in range(2)])
                 self.assertFalse(result)
-                self.assert_three_calls_and_close(sdk)
+                self.assert_candidate_calls_and_close(sdk)
                 generations = [record for record in records if record["operation"] == "generate_content"]
                 expected = "error" if text is not None and text.startswith("not-json") else "invalid_output"
-                self.assertEqual([record["result"] for record in generations], [expected] * 6)
+                self.assertEqual([record["result"] for record in generations], [expected] * (2 * len(MODELS)))
                 self.assertEqual(records[-1], {"operation": "summary", "successful_combinations": []})
                 self.assertNotIn(SYNTHETIC_KEY, self.stdout.getvalue())
                 self.assertNotIn(RAW_MESSAGE, self.stdout.getvalue())
 
     def test_summary_contains_only_valid_responses_not_listed_or_failed_models(self):
-        result, sdk, records = self.run_probe(replies=[
+        result, sdk, records = self.run_probe(models=SYNTHETIC_MODELS, replies=[
             [response(' { "probe" : "ok" } \n'), response("{}"), provider_error()],
             [response("null"), response(), response('{"probe":"wrong"}')]])
         self.assertTrue(result)
-        self.assert_three_calls_and_close(sdk)
+        self.assert_candidate_calls_and_close(sdk, SYNTHETIC_MODELS)
         self.assertEqual(records[-1]["successful_combinations"], [
-            {"backend": "developer", "model": MODELS[0]},
-            {"backend": "vertex", "model": MODELS[1]}])
+            {"backend": "developer", "model": SYNTHETIC_MODELS[0]},
+            {"backend": "vertex", "model": SYNTHETIC_MODELS[1]}])
 
     def test_all_generate_errors_are_sanitized_without_retry_and_return_false(self):
         result, sdk, records = self.run_probe(
             replies=[[provider_error() for _ in MODELS] for _ in range(2)])
         self.assertFalse(result)
-        self.assert_three_calls_and_close(sdk)
+        self.assert_candidate_calls_and_close(sdk)
         generations = [record for record in records if record["operation"] == "generate_content"]
-        self.assertEqual(len(generations), 6)
+        self.assertEqual(len(generations), 2 * len(MODELS))
         for record in generations:
             self.assertEqual(record["result"], "error")
             self.assertEqual(record["http_status"], 403)
@@ -294,21 +322,21 @@ class ProbeTests(unittest.TestCase):
                 sdk.clients[failed_index].models.generate_content.assert_not_called()
                 sdk.clients[failed_index].close.assert_not_called()
                 other = sdk.clients[1 - failed_index]
-                self.assertEqual(other.models.generate_content.call_count, 3)
+                self.assertEqual(other.models.generate_content.call_count, len(MODELS))
                 other.close.assert_called_once_with()
                 client_error = [record for record in records if record["operation"] == "client"]
                 self.assertEqual(len(client_error), 1)
                 self.assertEqual(client_error[0]["reasons"], ["API_KEY_SERVICE_BLOCKED"])
-                self.assertEqual(len(records[-1]["successful_combinations"]), 3)
+                self.assertEqual(len(records[-1]["successful_combinations"]), len(MODELS))
 
     def test_close_failure_hides_exception_and_keeps_successful_summary(self):
         result, sdk, records = self.run_probe(close_errors=[provider_error(), provider_error()])
         self.assertTrue(result)
-        self.assert_three_calls_and_close(sdk)
+        self.assert_candidate_calls_and_close(sdk)
         self.assertEqual([record for record in records if record["operation"] == "close"], [
             {"backend": "developer", "operation": "close", "result": "error"},
             {"backend": "vertex", "operation": "close", "result": "error"}])
-        self.assertEqual(len(records[-1]["successful_combinations"]), 6)
+        self.assertEqual(len(records[-1]["successful_combinations"]), 2 * len(MODELS))
 
     def test_missing_or_blank_key_never_uses_google_key_or_constructs_client(self):
         for key in (None, "", " \n\t"):

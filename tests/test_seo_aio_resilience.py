@@ -7,6 +7,7 @@ provided at import boundaries when those third-party packages are unavailable.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import json
 import os
 import re
 import sys
@@ -21,9 +22,10 @@ from test_seo_aio_optimizer import generated_fixture, seo
 
 
 PRIMARY = "gemini-3.8-flash"
-FALLBACK_ONE = "gemini-3.5-flash-lite"
-FALLBACK_TWO = "gemini-3.1-flash-lite"
-STABLE_FLASH_ID = r"gemini-[0-9]+(?:\.[0-9]+)?-flash(?:-lite)?"
+FALLBACK_ONE = "gemini-3.6-flash"
+# Configuration-shape example only; not a claim of provider availability.
+FALLBACK_TWO = "gemini-3.5-pro"
+STABLE_MODEL_ID = r"gemini-[0-9]+(?:\.[0-9]+)?-(?:flash|pro)"
 
 
 @contextmanager
@@ -58,7 +60,8 @@ class ResilienceOfflineTestCase(GeminiOfflineTestCase):
         calls = sdk.client.models.generate_content.call_args_list
         self.assertEqual([call.kwargs["model"] for call in calls], expected)
         # Retry/fallback must retain the exact same untrusted source data.
-        self.assertEqual(len({call.kwargs["contents"] for call in calls}), 1)
+        references = [json.JSONDecoder().raw_decode(call.kwargs["contents"])[0] for call in calls]
+        self.assertTrue(all(reference == references[0] for reference in references))
         sdk.constructor.assert_called_once()
         sdk.client.close.assert_called_once_with()
 
@@ -91,7 +94,7 @@ class GeminiCandidateTests(ResilienceOfflineTestCase):
         self.assertLessEqual(len(seo.FALLBACK_MODELS), 2)
         self.assertEqual(seo.FALLBACK_MODELS[0], FALLBACK_ONE)
         for model in seo.FALLBACK_MODELS:
-            self.assertIsNotNone(re.fullmatch(STABLE_FLASH_ID, model))
+            self.assertIsNotNone(re.fullmatch(STABLE_MODEL_ID, model))
         os.environ.pop("GEMINI_FALLBACK_MODELS")
         self.assertEqual(seo.gemini_model_candidates(False, PRIMARY),
                          list(dict.fromkeys((PRIMARY, *seo.FALLBACK_MODELS))))
@@ -124,7 +127,7 @@ class GeminiCandidateTests(ResilienceOfflineTestCase):
 
     def test_invalid_fallback_environment_is_safe_and_never_constructs_client(self):
         invalid = (
-            RAW_BODY, "gemini-3.5-pro", "gemini-3.5-flash-preview", "models/gemini-3.5-flash",
+            RAW_BODY, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-preview", "models/gemini-3.5-flash",
             "GEMINI-3.5-flash", "gemini-3.5.1-flash", "gemini--3-flash", "gemini-3_flash",
             "gemini-3.5 flash", "gemini-3.5\n-flash", "gemini-3.5-flash-lite?key=" + DEVELOPER_KEY,
             f"{FALLBACK_ONE},", f",{FALLBACK_ONE}", f"{FALLBACK_ONE}, ,{FALLBACK_TWO}",
@@ -218,7 +221,7 @@ class GeminiRetryFallbackTests(ResilienceOfflineTestCase):
                     self.assert_backoff([10, 20, 40][:failures])
 
     def test_429_and_http_timeout_exhaustion_never_fall_back(self):
-        for code in (429, 408, 504):
+        for code in (429, 408):
             with self.subTest(code=code), mocked_gemini(
                     [provider_error(code) for _ in range(4)] + [response()]) as sdk:
                 self.sleep.reset_mock()
@@ -264,14 +267,14 @@ class GeminiRetryFallbackTests(ResilienceOfflineTestCase):
             self.assert_models(sdk, [PRIMARY, FALLBACK_ONE, FALLBACK_TWO])
             self.assert_backoff([])
 
-    def test_default_second_fallback_succeeds_after_both_earlier_models_are_missing(self):
+    def test_only_evidenced_regular_default_fallback_is_used(self):
         os.environ.pop("GEMINI_FALLBACK_MODELS")
-        self.assertEqual(seo.FALLBACK_MODELS, (FALLBACK_ONE, FALLBACK_TWO))
-        with mocked_gemini([provider_error(404), provider_error(404), response()]) as sdk:
+        self.assertEqual(seo.FALLBACK_MODELS, (FALLBACK_ONE,))
+        with mocked_gemini([provider_error(404), response()]) as sdk:
             self.assertEqual(seo.generate("同じ合成本文", []), generated_fixture())
             self.assert_models(sdk, [PRIMARY, *seo.FALLBACK_MODELS])
             self.assert_backoff([])
-            self.assert_success_logged(FALLBACK_TWO)
+            self.assert_success_logged(FALLBACK_ONE)
 
     def test_two_fallbacks_exhaust_503_with_bounded_per_model_backoff(self):
         with mocked_gemini([provider_error(503) for _ in range(12)] + [response()]) as sdk:
@@ -322,13 +325,13 @@ class GeminiSharedBudgetTests(ResilienceOfflineTestCase):
             self.assertEqual(seo.generate("同じ合成本文", []), generated_fixture())
             self.assert_models(sdk, [PRIMARY] * 5 + [FALLBACK_ONE])
             self.assert_backoff([10, 20, 40])
-            instructions = [call.kwargs["config"].system_instruction
-                            for call in sdk.client.models.generate_content.call_args_list]
-            self.assertEqual(instructions[0], instructions[1])
-            self.assertEqual(instructions[1], instructions[2])
-            self.assertNotEqual(instructions[2], instructions[3])
-            self.assertEqual(instructions[3], instructions[4])
-            self.assertNotIn(RAW_BODY, "\n".join(instructions))
+            prompts = [call.kwargs["contents"] for call in sdk.client.models.generate_content.call_args_list]
+            self.assertEqual(prompts[0], prompts[1])
+            self.assertEqual(prompts[1], prompts[2])
+            self.assertNotEqual(prompts[2], prompts[3])
+            self.assertEqual(prompts[3], prompts[4])
+            self.assertEqual(prompts[4], prompts[5])
+            self.assertNotIn(RAW_BODY, "\n".join(prompts))
 
     def test_shared_budget_counts_mixed_transport_statuses_across_repair(self):
         replies = [provider_error(503), types.SimpleNamespace(text="{}"),
@@ -338,17 +341,16 @@ class GeminiSharedBudgetTests(ResilienceOfflineTestCase):
             self.assert_models(sdk, [PRIMARY] * 5)
             self.assert_backoff([10, 20, 40])
 
-    def test_each_fallback_gets_one_independent_semantic_repair(self):
+    def test_fallback_retains_semantic_feedback_and_shared_attempt_limit(self):
         invalid = types.SimpleNamespace(text="malformed " + RAW_BODY)
         with mocked_gemini([invalid, provider_error(404), invalid, response()]) as sdk:
             self.assertEqual(seo.generate("同じ合成本文", []), generated_fixture())
             self.assert_models(sdk, [PRIMARY, PRIMARY, FALLBACK_ONE, FALLBACK_ONE])
             self.assert_backoff([])
-            instructions = [call.kwargs["config"].system_instruction
-                            for call in sdk.client.models.generate_content.call_args_list]
-            self.assertNotEqual(instructions[0], instructions[1])
-            self.assertNotEqual(instructions[2], instructions[3])
-            self.assertEqual(instructions[0], instructions[2])
+            prompts = [call.kwargs["contents"] for call in sdk.client.models.generate_content.call_args_list]
+            self.assertNotEqual(prompts[0], prompts[1])
+            self.assertEqual(prompts[1], prompts[2])
+            self.assertEqual(prompts[2], prompts[3])
 
     def test_repair_on_fallback_can_use_its_full_retry_budget(self):
         replies = [provider_error(404), types.SimpleNamespace(text="{}"),
@@ -358,11 +360,11 @@ class GeminiSharedBudgetTests(ResilienceOfflineTestCase):
             self.assert_models(sdk, [PRIMARY] + [FALLBACK_ONE] * 5)
             self.assert_backoff([10, 20, 40])
 
-    def test_two_malformed_json_outputs_still_stop_after_two_semantic_attempts(self):
+    def test_three_malformed_json_outputs_stop_after_three_semantic_attempts(self):
         with mocked_gemini([types.SimpleNamespace(text=RAW_BODY),
-                            types.SimpleNamespace(text="[]"), response()]) as sdk:
+                            types.SimpleNamespace(text="[]"), types.SimpleNamespace(text="{}"), response()]) as sdk:
             self.assert_safe_failure(sdk)
-            self.assert_models(sdk, [PRIMARY, PRIMARY])
+            self.assert_models(sdk, [PRIMARY, PRIMARY, PRIMARY])
             self.assert_backoff([])
 
     def test_http_option_constructor_errors_are_safe_and_do_not_construct_client(self):
@@ -383,7 +385,7 @@ class GeminiDeadlineAndCleanupTests(ResilienceOfflineTestCase):
         with self.assertRaises(seo.OptimizerError) as raised:
             seo.generate("同じ合成本文", [])
         message = str(raised.exception)
-        self.assertIn("15分", message)
+        self.assertIn("12分", message)
         self.assert_private_values_hidden(message)
 
     def test_deadline_is_checked_before_the_first_api_call(self):
@@ -431,14 +433,13 @@ class GeminiDeadlineAndCleanupTests(ResilienceOfflineTestCase):
                 self.assert_models(sdk, [PRIMARY])
                 self.assert_backoff([])
 
-    def test_request_started_before_deadline_may_finish_after_it(self):
-        # The 90-second in-flight request is allowed to finish; it is not canceled.
+    def test_request_finishing_after_deadline_is_rejected_without_writes(self):
         with mocked_gemini() as sdk:
             def finish_late(**kwargs):
-                self.monotonic.return_value = 905.0
+                self.monotonic.return_value = 725.0
                 return response()
             sdk.client.models.generate_content.side_effect = finish_late
-            self.assertEqual(seo.generate("同じ合成本文", []), generated_fixture())
+            self.assert_deadline_failure()
             self.assert_models(sdk, [PRIMARY])
             self.assert_backoff([])
             self.assert_client_options(sdk, False, DEVELOPER_KEY)

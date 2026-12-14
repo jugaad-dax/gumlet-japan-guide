@@ -29,6 +29,13 @@ def response(data=None):
         generated_fixture() if data is None else data, ensure_ascii=False))
 
 
+def repair_feedback(call):
+    """Read the final, allowlisted feedback object, not prior candidate JSON."""
+    prompt = call.kwargs["contents"]
+    suffix = prompt.rsplit("修復指示（参考データより後の最終指示）:\n", 1)[1]
+    return json.JSONDecoder().raw_decode(suffix)[0]
+
+
 def provider_error(code=None, status_code=None):
     error = RuntimeError(f"{RAW_BODY}: api_key={DEVELOPER_KEY}; {VERTEX_KEY}")
     error.code = code
@@ -234,19 +241,19 @@ class GeminiTests(GeminiOfflineTestCase):
                 self.assertEqual(vars(call["config"].thinking_config), expected)
                 sdk.client.close.assert_called_once_with()
 
-    def test_invalid_json_is_repaired_once_without_changing_input_or_client(self):
+    def test_invalid_json_repair_preserves_reference_data_and_client(self):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
                 [types.SimpleNamespace(text="not-json " + RAW_BODY), response()]) as sdk:
             self.assertEqual(seo.generate("同じ合成本文", [{"query": "合成検索語"}]), generated_fixture())
             calls = sdk.client.models.generate_content.call_args_list
             self.assertEqual(len(calls), 2)
             first, second = [call.kwargs for call in calls]
-            self.assertEqual(first["contents"], second["contents"])
+            self.assertTrue(second["contents"].startswith(first["contents"]))
             self.assertEqual(first["model"], second["model"])
-            self.assertTrue(second["config"].system_instruction.startswith(first["config"].system_instruction))
-            self.assertNotEqual(first["config"].system_instruction, second["config"].system_instruction)
-            self.assertIn("前回の出力が形式検証に失敗", second["config"].system_instruction)
-            self.assertNotIn(RAW_BODY, second["config"].system_instruction)
+            self.assertEqual(first["config"].system_instruction, second["config"].system_instruction)
+            self.assertIn("前回の出力が形式検証に失敗", second["contents"])
+            self.assertNotIn(RAW_BODY, second["contents"])
+            self.assertEqual(repair_feedback(calls[1]), {"reason": "JSON_PARSE_OR_TYPE", "field": "$"})
             sdk.constructor.assert_called_once()
             sdk.client.close.assert_called_once_with()
         self.assert_private_values_hidden()
@@ -257,11 +264,11 @@ class GeminiTests(GeminiOfflineTestCase):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
                 [response(invalid), response()]) as sdk:
             self.assertEqual(seo.generate("合成本文", []), generated_fixture())
-            instruction = sdk.client.models.generate_content.call_args.kwargs["config"].system_instruction
-            self.assertIn("検証分類=TEXT_LENGTH", instruction)
-            self.assertIn("definitionの実文字数=2", instruction)
-            self.assertNotIn("短い", instruction)
-        self.assertIn("reason=TEXT_LENGTH, definition_length=2", self.stdout.getvalue())
+            self.assertEqual(repair_feedback(sdk.client.models.generate_content.call_args), {
+                "reason": "TEXT_LENGTH", "field": "definition", "actual_length": 2,
+                "min_length": 40, "max_length": 60})
+            self.assertNotIn("短い", sdk.client.models.generate_content.call_args.kwargs["config"].system_instruction)
+        self.assertIn("reason=TEXT_LENGTH, field=definition, actual_length=2", self.stdout.getvalue())
         self.assertNotIn("短い", self.stdout.getvalue())
         self.assert_private_values_hidden()
 
@@ -269,12 +276,12 @@ class GeminiTests(GeminiOfflineTestCase):
         invalid = generated_fixture()
         invalid["json_ld"]["mainEntity"][0]["name"] = RAW_BODY
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(
-                [response(invalid), response(invalid)]) as sdk:
+                [response(invalid), response(invalid), response(invalid)]) as sdk:
             with self.assertRaises(seo.OptimizerError) as raised:
                 seo.generate("合成本文", [])
             message = str(raised.exception)
             self.assertIn("model=gemini-3.8-flash, reason=JSON_LD_MISMATCH", message)
-            self.assertEqual(sdk.client.models.generate_content.call_count, 2)
+            self.assertEqual(sdk.client.models.generate_content.call_count, 3)
             self.assert_private_values_hidden(message)
 
     def test_semantic_invalid_or_empty_responses_are_repaired_before_return(self):
@@ -291,15 +298,15 @@ class GeminiTests(GeminiOfflineTestCase):
                 self.assertEqual(sdk.client.models.generate_content.call_count, 2)
                 sdk.client.close.assert_called_once_with()
 
-    def test_two_invalid_responses_stop_without_third_call_and_close(self):
+    def test_three_invalid_responses_stop_without_fourth_call_and_close(self):
         for texts in (("not-json", RAW_BODY), ("{}", "null"), ("[]", "")):
-            replies = [types.SimpleNamespace(text=text) for text in texts] + [response()]
+            replies = [types.SimpleNamespace(text=text) for text in (*texts, texts[0])] + [response()]
             with self.subTest(texts=texts), mock.patch.dict(os.environ, {
                     "GEMINI_API_KEY": DEVELOPER_KEY}, clear=True), mocked_gemini(replies) as sdk:
                 with self.assertRaises(seo.OptimizerError) as raised:
                     seo.generate("合成本文", [])
-                self.assertIn("2回とも検証に失敗", str(raised.exception))
-                self.assertEqual(sdk.client.models.generate_content.call_count, 2)
+                self.assertIn("3回とも検証に失敗", str(raised.exception))
+                self.assertEqual(sdk.client.models.generate_content.call_count, 3)
                 sdk.client.close.assert_called_once_with()
                 self.assert_private_values_hidden(str(raised.exception))
 
